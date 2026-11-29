@@ -89,6 +89,62 @@ export interface OrderPricingSnapshot {
   calculatedAt: string;
 }
 
+export type AttributionSourceGroup =
+  | 'Instagram'
+  | 'Facebook'
+  | 'Google'
+  | 'WhatsApp'
+  | 'Direct'
+  | 'Referral'
+  | 'Unknown';
+
+export type AttributionSourceSubgroup =
+  | 'Instagram Organic'
+  | 'Instagram Bio'
+  | 'Instagram Stories'
+  | 'Instagram Reels'
+  | 'Instagram Ads'
+  | 'Facebook Organic'
+  | 'Facebook Ads'
+  | 'Google Organic'
+  | 'Google Ads'
+  | 'WhatsApp'
+  | 'Direct Traffic'
+  | 'Other Referral'
+  | 'Unknown / Unattributed';
+
+export interface TouchPoint {
+  source: string;
+  medium?: string;
+  campaign?: string;
+  content?: string;
+  term?: string;
+  landingPage: string;
+  referrer?: string;
+  timestamp: string;
+}
+
+export interface MarketingAttribution {
+  firstTouch: TouchPoint;
+  lastNonDirectTouch: TouchPoint;
+  sourceGroup: AttributionSourceGroup;
+  sourceSubgroup: AttributionSourceSubgroup;
+  isPaid: boolean;
+  fbclid?: string;
+  gclid?: string;
+  campaignName?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  utmContent?: string;
+  utmTerm?: string;
+  landingPage: string;
+  referrer: string;
+  captureMethod: 'utm_parameters' | 'click_id' | 'referrer' | 'direct' | 'unattributed';
+  confidence: 'high' | 'medium' | 'low';
+  capturedAt: string;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -122,6 +178,8 @@ export interface Order {
   shipmentId?: string;
   statusHistory?: OrderStatusHistoryEntry[];
   pricingSnapshot?: OrderPricingSnapshot;
+  marketingAttribution?: MarketingAttribution;
+  selfReportedSource?: string;
 }
 
 export interface PackagePricingItem {

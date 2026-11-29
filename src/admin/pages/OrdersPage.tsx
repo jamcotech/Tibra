@@ -19,7 +19,14 @@ import {
   ArrowUpDown,
   History,
   AlertCircle,
-  MessageSquare
+  MessageSquare,
+  Share2,
+  Globe,
+  Megaphone,
+  Smartphone,
+  HelpCircle,
+  Compass,
+  Sparkles
 } from 'lucide-react';
 import type { Order, OrderStatus } from '../../types/ecommerce';
 import { storeService, canTransitionStatus, cleanStatusHistory } from '../../services/storeService';
@@ -76,6 +83,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [customFromDate, setCustomFromDate] = useState<string>('');
   const [customToDate, setCustomToDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
+  const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
 
@@ -283,7 +291,15 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       'Payment Method',
       'Payment Status',
       'Courier',
-      'Tracking Number'
+      'Tracking Number',
+      'Source Channel',
+      'Source Placement',
+      'Is Paid Ad',
+      'Campaign Name',
+      'UTM Source',
+      'UTM Medium',
+      'Customer Survey Source',
+      'Landing Page'
     ];
 
     const rows = filteredOrders.map(o => [
@@ -302,7 +318,15 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       o.paymentMethod,
       o.paymentStatus,
       `"${o.deliveryCourier || ''}"`,
-      `"${o.trackingNumber || ''}"`
+      `"${o.trackingNumber || ''}"`,
+      `"${o.marketingAttribution?.sourceGroup || 'Direct'}"`,
+      `"${o.marketingAttribution?.sourceSubgroup || 'Direct Traffic'}"`,
+      o.marketingAttribution?.isPaid ? 'Yes' : 'No',
+      `"${o.marketingAttribution?.campaignName || ''}"`,
+      `"${o.marketingAttribution?.utmSource || ''}"`,
+      `"${o.marketingAttribution?.utmMedium || ''}"`,
+      `"${o.selfReportedSource || ''}"`,
+      `"${o.marketingAttribution?.landingPage || ''}"`
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
@@ -332,6 +356,35 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       // Payment filter
       if (paymentFilter !== 'all' && order.paymentStatus !== paymentFilter) {
         return false;
+      }
+
+      // Traffic / Marketing Source filter
+      if (sourceFilter !== 'all') {
+        const attr = order.marketingAttribution;
+        const group = (attr?.sourceGroup || (order.selfReportedSource ? order.selfReportedSource : 'Direct')).toLowerCase();
+        const isPaid = Boolean(attr?.isPaid);
+
+        if (sourceFilter === 'instagram_organic') {
+          if (!group.includes('instagram') || isPaid) return false;
+        } else if (sourceFilter === 'instagram_ads') {
+          if (!group.includes('instagram') || !isPaid) return false;
+        } else if (sourceFilter === 'facebook_organic') {
+          if (!group.includes('facebook') || isPaid) return false;
+        } else if (sourceFilter === 'facebook_ads') {
+          if (!group.includes('facebook') || !isPaid) return false;
+        } else if (sourceFilter === 'google_organic') {
+          if (!group.includes('google') || isPaid) return false;
+        } else if (sourceFilter === 'google_ads') {
+          if (!group.includes('google') || !isPaid) return false;
+        } else if (sourceFilter === 'whatsapp') {
+          if (!group.includes('whatsapp')) return false;
+        } else if (sourceFilter === 'direct') {
+          if (!group.includes('direct')) return false;
+        } else if (sourceFilter === 'referral') {
+          if (!group.includes('referral')) return false;
+        } else if (sourceFilter === 'unknown') {
+          if (group !== 'unknown' && attr) return false;
+        }
       }
 
       // Date filter
@@ -367,14 +420,18 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         order.customerName.toLowerCase().includes(q) ||
         order.customerPhone.toLowerCase().includes(q) ||
         order.city.toLowerCase().includes(q) ||
-        (order.trackingNumber && order.trackingNumber.toLowerCase().includes(q))
+        (order.trackingNumber && order.trackingNumber.toLowerCase().includes(q)) ||
+        (order.marketingAttribution?.sourceGroup && order.marketingAttribution.sourceGroup.toLowerCase().includes(q)) ||
+        (order.marketingAttribution?.sourceSubgroup && order.marketingAttribution.sourceSubgroup.toLowerCase().includes(q)) ||
+        (order.marketingAttribution?.campaignName && order.marketingAttribution.campaignName.toLowerCase().includes(q)) ||
+        (order.selfReportedSource && order.selfReportedSource.toLowerCase().includes(q))
       );
     }).sort((a, b) => {
       const timeA = new Date(a.date.replace(' ', 'T')).getTime();
       const timeB = new Date(b.date.replace(' ', 'T')).getTime();
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-  }, [orders, activeStatusTab, paymentFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
+  }, [orders, activeStatusTab, paymentFilter, sourceFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
 
   // Bulk Selection Handlers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -417,6 +474,91 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       returned: orders.filter(o => o.status === 'returned' || o.status === 'returned_to_sender').length,
     };
   }, [orders]);
+
+  const sourceMetrics = useMemo(() => {
+    const stats = {
+      instagram: { count: 0, revenue: 0 },
+      facebook: { count: 0, revenue: 0 },
+      google: { count: 0, revenue: 0 },
+      paidAds: { count: 0, revenue: 0 },
+      direct: { count: 0, revenue: 0 },
+      whatsapp: { count: 0, revenue: 0 },
+      unknown: { count: 0, revenue: 0 },
+    };
+
+    orders.forEach(o => {
+      const attr = o.marketingAttribution;
+      const group = (attr?.sourceGroup || (o.selfReportedSource ? o.selfReportedSource : 'Direct'));
+      const isPaid = Boolean(attr?.isPaid);
+      const isSuccessfulSale = o.status !== 'cancelled' && o.status !== 'returned' && o.status !== 'returned_to_sender';
+      const revenue = isSuccessfulSale ? o.total : 0;
+
+      if (group === 'Instagram') {
+        stats.instagram.count += 1;
+        stats.instagram.revenue += revenue;
+      } else if (group === 'Facebook') {
+        stats.facebook.count += 1;
+        stats.facebook.revenue += revenue;
+      } else if (group === 'Google' || group === 'Google Search') {
+        stats.google.count += 1;
+        stats.google.revenue += revenue;
+      } else if (group === 'WhatsApp') {
+        stats.whatsapp.count += 1;
+        stats.whatsapp.revenue += revenue;
+      } else if (group === 'Direct') {
+        stats.direct.count += 1;
+        stats.direct.revenue += revenue;
+      } else {
+        stats.unknown.count += 1;
+        stats.unknown.revenue += revenue;
+      }
+
+      if (isPaid) {
+        stats.paidAds.count += 1;
+        stats.paidAds.revenue += revenue;
+      }
+    });
+
+    return stats;
+  }, [orders]);
+
+  const getSourceIcon = (group?: string) => {
+    switch (group) {
+      case 'Instagram':
+        return <Smartphone className="w-3.5 h-3.5 text-pink-600" />;
+      case 'Facebook':
+        return <Share2 className="w-3.5 h-3.5 text-blue-600" />;
+      case 'Google':
+        return <Globe className="w-3.5 h-3.5 text-emerald-600" />;
+      case 'WhatsApp':
+        return <MessageSquare className="w-3.5 h-3.5 text-green-600" />;
+      case 'Direct':
+        return <Compass className="w-3.5 h-3.5 text-zinc-500" />;
+      case 'Referral':
+        return <Megaphone className="w-3.5 h-3.5 text-purple-600" />;
+      default:
+        return <HelpCircle className="w-3.5 h-3.5 text-zinc-400" />;
+    }
+  };
+
+  const getSourceBadgeClass = (group?: string) => {
+    switch (group) {
+      case 'Instagram':
+        return 'bg-pink-50 text-pink-800 border-pink-200';
+      case 'Facebook':
+        return 'bg-blue-50 text-blue-800 border-blue-200';
+      case 'Google':
+        return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+      case 'WhatsApp':
+        return 'bg-green-50 text-green-800 border-green-200';
+      case 'Direct':
+        return 'bg-zinc-100 text-zinc-700 border-zinc-200';
+      case 'Referral':
+        return 'bg-purple-50 text-purple-800 border-purple-200';
+      default:
+        return 'bg-zinc-100 text-zinc-600 border-zinc-200';
+    }
+  };
 
   const getStatusBadgeClass = (status: OrderStatus) => {
     switch (status) {
@@ -634,6 +776,168 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         </div>
       </div>
 
+      {/* Marketing Attribution & Acquisition Summary Cards */}
+      <div className="bg-white border border-zinc-200 rounded-2xl p-3.5 shadow-2xs space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-[#252E15] uppercase tracking-wider flex items-center gap-1.5">
+            <Share2 className="w-3.5 h-3.5 text-[#748C48]" />
+            <span>Marketing Attribution & Acquisition Sources</span>
+          </span>
+          <span className="text-[11px] text-zinc-400">
+            Real order-level tracking (Excluding Cancelled & Returned)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+          {/* Instagram */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'instagram_organic' ? 'all' : 'instagram_organic')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter.includes('instagram')
+                ? 'bg-pink-50 border-pink-400 ring-1 ring-pink-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-pink-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-pink-700 flex items-center gap-1">
+                <Smartphone className="w-3 h-3 text-pink-600" />
+                <span>Instagram</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.instagram.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.instagram.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Facebook */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'facebook_organic' ? 'all' : 'facebook_organic')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter.includes('facebook')
+                ? 'bg-blue-50 border-blue-400 ring-1 ring-blue-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-blue-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-blue-700 flex items-center gap-1">
+                <Share2 className="w-3 h-3 text-blue-600" />
+                <span>Facebook</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.facebook.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.facebook.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Google */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'google_organic' ? 'all' : 'google_organic')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter.includes('google')
+                ? 'bg-emerald-50 border-emerald-400 ring-1 ring-emerald-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-emerald-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-emerald-800 flex items-center gap-1">
+                <Globe className="w-3 h-3 text-emerald-600" />
+                <span>Google</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.google.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.google.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Paid Ads */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'facebook_ads' ? 'all' : 'facebook_ads')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter.includes('ads')
+                ? 'bg-amber-50 border-amber-400 ring-1 ring-amber-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-amber-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-amber-800 flex items-center gap-1">
+                <Megaphone className="w-3 h-3 text-amber-600" />
+                <span>Paid Ads</span>
+              </span>
+              <span className="text-xs font-bold text-amber-900">{sourceMetrics.paidAds.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.paidAds.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Direct Traffic */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'direct' ? 'all' : 'direct')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter === 'direct'
+                ? 'bg-zinc-200 border-zinc-400 ring-1 ring-zinc-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-zinc-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-zinc-700 flex items-center gap-1">
+                <Compass className="w-3 h-3 text-zinc-500" />
+                <span>Direct Traffic</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.direct.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.direct.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* WhatsApp */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'whatsapp' ? 'all' : 'whatsapp')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter === 'whatsapp'
+                ? 'bg-green-50 border-green-400 ring-1 ring-green-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-green-200'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-green-700 flex items-center gap-1">
+                <MessageSquare className="w-3 h-3 text-green-600" />
+                <span>WhatsApp</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.whatsapp.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.whatsapp.revenue.toLocaleString()}
+            </div>
+          </div>
+
+          {/* Unattributed */}
+          <div
+            onClick={() => setSourceFilter(sourceFilter === 'unknown' ? 'all' : 'unknown')}
+            className={`p-2.5 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
+              sourceFilter === 'unknown'
+                ? 'bg-zinc-200 border-zinc-400 ring-1 ring-zinc-400 shadow-xs'
+                : 'bg-zinc-50/60 border-zinc-200 hover:border-zinc-300'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-semibold text-zinc-600 flex items-center gap-1">
+                <HelpCircle className="w-3 h-3 text-zinc-400" />
+                <span>Unattributed</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceMetrics.unknown.count}</span>
+            </div>
+            <div className="text-[10px] text-zinc-500 font-medium mt-1">
+              Rs. {sourceMetrics.unknown.revenue.toLocaleString()}
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Filter and Search Bar */}
       <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-xs">
         {/* Horizontal Status Chips */}
@@ -753,6 +1057,28 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               </select>
             </div>
 
+            {/* Traffic / Marketing Source Filter */}
+            <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1.5 text-xs text-zinc-700">
+              <Share2 className="w-3.5 h-3.5 text-[#748C48]" />
+              <select
+                value={sourceFilter}
+                onChange={(e) => setSourceFilter(e.target.value)}
+                className="bg-transparent text-xs text-zinc-800 outline-none cursor-pointer font-medium"
+              >
+                <option value="all">All Sources (تمام ذرائع)</option>
+                <option value="instagram_organic">Instagram Organic</option>
+                <option value="instagram_ads">Instagram Ads</option>
+                <option value="facebook_organic">Facebook Organic</option>
+                <option value="facebook_ads">Facebook Ads</option>
+                <option value="google_organic">Google Organic</option>
+                <option value="google_ads">Google Ads</option>
+                <option value="whatsapp">WhatsApp</option>
+                <option value="direct">Direct Traffic</option>
+                <option value="referral">Other Referral</option>
+                <option value="unknown">Unknown / Unattributed</option>
+              </select>
+            </div>
+
             {/* Sort Order */}
             <button
               onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
@@ -782,6 +1108,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 <th className="py-3.5 px-4">Order</th>
                 <th className="py-3.5 px-4">Customer</th>
                 <th className="py-3.5 px-4">Destination</th>
+                <th className="py-3.5 px-4">Order Source</th>
                 <th className="py-3.5 px-4">Status</th>
                 <th className="py-3.5 px-4">Courier / AWB</th>
                 <th className="py-3.5 px-4">Payable Amount</th>
@@ -791,7 +1118,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             <tbody className="divide-y divide-zinc-100 text-xs">
               {filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-zinc-500">
+                  <td colSpan={9} className="py-12 text-center text-zinc-500">
                     No orders found matching the selected filters.
                   </td>
                 </tr>
@@ -834,6 +1161,30 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                         <div className="text-zinc-800 font-medium">{order.city}</div>
                         <div className="text-[11px] text-zinc-500 truncate max-w-[160px]">
                           {order.shippingAddress}
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-4">
+                        <div className="flex flex-col gap-1 items-start">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border ${getSourceBadgeClass(order.marketingAttribution?.sourceGroup || (order.selfReportedSource ? order.selfReportedSource : 'Direct'))}`}>
+                            {getSourceIcon(order.marketingAttribution?.sourceGroup || (order.selfReportedSource ? order.selfReportedSource : 'Direct'))}
+                            <span>{order.marketingAttribution?.sourceSubgroup || order.marketingAttribution?.sourceGroup || (order.selfReportedSource ? order.selfReportedSource : 'Direct Traffic')}</span>
+                            {order.marketingAttribution?.isPaid && (
+                              <span className="bg-amber-500 text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full uppercase tracking-wider ml-0.5">
+                                Paid
+                              </span>
+                            )}
+                          </span>
+                          {order.selfReportedSource && (
+                            <span className="text-[10px] text-zinc-500 italic">
+                              Survey: {order.selfReportedSource}
+                            </span>
+                          )}
+                          {order.marketingAttribution?.campaignName && (
+                            <span className="text-[10px] text-zinc-400 font-mono truncate max-w-[130px]" title={order.marketingAttribution.campaignName}>
+                              Camp: {order.marketingAttribution.campaignName}
+                            </span>
+                          )}
                         </div>
                       </td>
 
@@ -1281,6 +1632,128 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 >
                   {isSaving ? 'Saving...' : 'Apply Status & Save'}
                 </button>
+              </div>
+            </div>
+
+            {/* Marketing Attribution & Acquisition Journey */}
+            <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-3 shadow-2xs">
+              <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[#252E15] flex items-center gap-2">
+                  <Share2 className="w-4 h-4 text-[#748C48]" />
+                  <span>Marketing Attribution & Acquisition Source</span>
+                </h3>
+                {detailOrder.marketingAttribution?.isPaid ? (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
+                    <Megaphone className="w-3 h-3 text-amber-600" />
+                    <span>Paid Social / Ad</span>
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    <span>Organic Traffic</span>
+                  </span>
+                )}
+              </div>
+
+              {/* Source Highlights Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold block">Channel</span>
+                  <div className="flex items-center gap-1.5 mt-0.5">
+                    {getSourceIcon(detailOrder.marketingAttribution?.sourceGroup || (detailOrder.selfReportedSource ? detailOrder.selfReportedSource : 'Direct'))}
+                    <span className="font-bold text-zinc-900">
+                      {detailOrder.marketingAttribution?.sourceGroup || (detailOrder.selfReportedSource ? detailOrder.selfReportedSource : 'Direct')}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold block">Placement / Subgroup</span>
+                  <span className="font-bold text-zinc-900 mt-0.5 block truncate" title={detailOrder.marketingAttribution?.sourceSubgroup || 'Direct Traffic'}>
+                    {detailOrder.marketingAttribution?.sourceSubgroup || (detailOrder.selfReportedSource ? detailOrder.selfReportedSource : 'Direct Traffic')}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold block">Campaign Name</span>
+                  <span className="font-bold text-zinc-900 mt-0.5 block truncate" title={detailOrder.marketingAttribution?.campaignName || '—'}>
+                    {detailOrder.marketingAttribution?.campaignName || '—'}
+                  </span>
+                </div>
+
+                <div className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                  <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold block">Customer Survey</span>
+                  <span className="font-bold text-[#748C48] mt-0.5 block truncate" title={detailOrder.selfReportedSource || 'Not Provided'}>
+                    {detailOrder.selfReportedSource ? detailOrder.selfReportedSource : '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Technical UTM & Click ID Data */}
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2 text-[11px]">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono">
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">utm_source:</span>
+                    <span className="text-zinc-900 font-semibold">{detailOrder.marketingAttribution?.utmSource || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">utm_medium:</span>
+                    <span className="text-zinc-900 font-semibold">{detailOrder.marketingAttribution?.utmMedium || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">utm_campaign:</span>
+                    <span className="text-zinc-900 font-semibold">{detailOrder.marketingAttribution?.utmCampaign || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">utm_content:</span>
+                    <span className="text-zinc-900 font-semibold">{detailOrder.marketingAttribution?.utmContent || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">utm_term:</span>
+                    <span className="text-zinc-900 font-semibold">{detailOrder.marketingAttribution?.utmTerm || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-zinc-500 text-[10px] block">Capture Method:</span>
+                    <span className="text-zinc-900 font-semibold uppercase">{detailOrder.marketingAttribution?.captureMethod || 'direct'}</span>
+                  </div>
+                </div>
+
+                {/* Click IDs */}
+                {(detailOrder.marketingAttribution?.fbclid || detailOrder.marketingAttribution?.gclid) && (
+                  <div className="pt-2 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[10px]">
+                    {detailOrder.marketingAttribution.fbclid && (
+                      <div className="truncate">
+                        <span className="text-blue-600 font-semibold">fbclid:</span>{' '}
+                        <span className="text-zinc-800">{detailOrder.marketingAttribution.fbclid}</span>
+                      </div>
+                    )}
+                    {detailOrder.marketingAttribution.gclid && (
+                      <div className="truncate">
+                        <span className="text-emerald-600 font-semibold">gclid:</span>{' '}
+                        <span className="text-zinc-800">{detailOrder.marketingAttribution.gclid}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Landing page & Referrer */}
+                <div className="pt-2 border-t border-zinc-200 flex flex-col gap-1 text-[10px] text-zinc-600">
+                  <div className="flex items-start gap-1.5">
+                    <span className="font-semibold text-zinc-500 shrink-0">Landing Page:</span>
+                    <span className="font-mono text-zinc-800 break-all">{detailOrder.marketingAttribution?.landingPage || '/'}</span>
+                  </div>
+                  {detailOrder.marketingAttribution?.referrer && (
+                    <div className="flex items-start gap-1.5">
+                      <span className="font-semibold text-zinc-500 shrink-0">Referrer Domain:</span>
+                      <span className="font-mono text-zinc-800 break-all">{detailOrder.marketingAttribution.referrer}</span>
+                    </div>
+                  )}
+                  {detailOrder.marketingAttribution?.capturedAt && (
+                    <div className="text-zinc-400 mt-0.5">
+                      Captured at: {detailOrder.marketingAttribution.capturedAt} (Confidence: {detailOrder.marketingAttribution.confidence || 'high'})
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

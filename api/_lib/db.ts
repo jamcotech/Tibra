@@ -129,6 +129,37 @@ function generateSeedData(): DatabaseSchema {
       trackingNumber: 'TCS784910284',
       estimatedDeliveryDate: '2026-10-27',
       shipmentId: 'shp-1001',
+      selfReportedSource: 'Instagram',
+      marketingAttribution: {
+        firstTouch: {
+          source: 'instagram',
+          medium: 'bio',
+          campaign: 'brand_awareness_pk',
+          landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+          referrer: 'https://l.instagram.com/',
+          timestamp: t0.toISOString()
+        },
+        lastNonDirectTouch: {
+          source: 'instagram',
+          medium: 'bio',
+          campaign: 'brand_awareness_pk',
+          landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+          referrer: 'https://l.instagram.com/',
+          timestamp: t0.toISOString()
+        },
+        sourceGroup: 'Instagram',
+        sourceSubgroup: 'Instagram Bio',
+        isPaid: false,
+        campaignName: 'brand_awareness_pk',
+        utmSource: 'instagram',
+        utmMedium: 'bio',
+        utmCampaign: 'brand_awareness_pk',
+        landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+        referrer: 'https://l.instagram.com/',
+        captureMethod: 'utm_parameters',
+        confidence: 'high',
+        capturedAt: t0.toISOString()
+      },
       createdAt: t0.toISOString(),
       updatedAt: tNow.toISOString()
     },
@@ -161,6 +192,38 @@ function generateSeedData(): DatabaseSchema {
       trackingNumber: 'PEX982140518',
       estimatedDeliveryDate: formatPKTDateTime(tNow).split(' ')[0],
       shipmentId: 'shp-1002',
+      selfReportedSource: 'Facebook',
+      marketingAttribution: {
+        firstTouch: {
+          source: 'facebook',
+          medium: 'cpc',
+          campaign: 'joint_pain_karachi_leads',
+          landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+          referrer: 'https://m.facebook.com/',
+          timestamp: t1.toISOString()
+        },
+        lastNonDirectTouch: {
+          source: 'facebook',
+          medium: 'cpc',
+          campaign: 'joint_pain_karachi_leads',
+          landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+          referrer: 'https://m.facebook.com/',
+          timestamp: t1.toISOString()
+        },
+        sourceGroup: 'Facebook',
+        sourceSubgroup: 'Facebook Ads',
+        isPaid: true,
+        fbclid: 'fb_482910384',
+        campaignName: 'joint_pain_karachi_leads',
+        utmSource: 'facebook',
+        utmMedium: 'cpc',
+        utmCampaign: 'joint_pain_karachi_leads',
+        landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+        referrer: 'https://m.facebook.com/',
+        captureMethod: 'click_id',
+        confidence: 'high',
+        capturedAt: t1.toISOString()
+      },
       createdAt: t1.toISOString(),
       updatedAt: tNow.toISOString()
     },
@@ -193,6 +256,33 @@ function generateSeedData(): DatabaseSchema {
       trackingNumber: 'LCS671940129',
       estimatedDeliveryDate: formatPKTDateTime(new Date(now.getTime() + 86400000)).split(' ')[0],
       shipmentId: 'shp-1003',
+      selfReportedSource: 'Google Search',
+      marketingAttribution: {
+        firstTouch: {
+          source: 'google',
+          medium: 'organic',
+          landingPage: '/products/pain-relief-oil-30ml',
+          referrer: 'https://www.google.com/',
+          timestamp: t2.toISOString()
+        },
+        lastNonDirectTouch: {
+          source: 'google',
+          medium: 'organic',
+          landingPage: '/products/pain-relief-oil-30ml',
+          referrer: 'https://www.google.com/',
+          timestamp: t2.toISOString()
+        },
+        sourceGroup: 'Google',
+        sourceSubgroup: 'Google Organic',
+        isPaid: false,
+        utmSource: 'google',
+        utmMedium: 'organic',
+        landingPage: '/products/pain-relief-oil-30ml',
+        referrer: 'https://www.google.com/',
+        captureMethod: 'referrer',
+        confidence: 'high',
+        capturedAt: t2.toISOString()
+      },
       createdAt: t2.toISOString(),
       updatedAt: tNow.toISOString()
     },
@@ -651,6 +741,8 @@ export const db = {
       notes: data.notes || '',
       estimatedDeliveryDate: data.estimatedDeliveryDate,
       shipmentId: data.shipmentId,
+      marketingAttribution: data.marketingAttribution,
+      selfReportedSource: data.selfReportedSource,
       pricingSnapshot: data.pricingSnapshot || {
         subtotal,
         shippingFee,

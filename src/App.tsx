@@ -8,6 +8,7 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { CartDrawer } from './components/CartDrawer';
 import { SeoHead } from './components/SeoHead';
 import { BLOG_POSTS } from './data/blogArticles';
+import { attributionService } from './services/attributionService';
 
 // Code-split below-the-fold homepage sections to drastically minimize initial JavaScript execution & TBT
 const ProductAnatomySection = lazy(() => import('./components/ProductAnatomySection').then(m => ({ default: m.ProductAnatomySection })));
@@ -46,6 +47,7 @@ function ShopAppContent() {
   const { currentView, activeBlogSlug, navigate, isAdminOpen, setIsAdminOpen } = useShop();
 
   useEffect(() => {
+    attributionService.init();
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
   }, [currentView, activeBlogSlug]);
 

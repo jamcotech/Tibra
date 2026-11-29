@@ -102,7 +102,38 @@ export const INITIAL_ORDERS: Order[] = [
     status: 'delivered',
     deliveryCourier: 'TCS',
     trackingNumber: 'TCS784910284',
-    notes: 'Please call before delivery in evening.'
+    notes: 'Please call before delivery in evening.',
+    selfReportedSource: 'Instagram',
+    marketingAttribution: {
+      firstTouch: {
+        source: 'instagram',
+        medium: 'bio',
+        campaign: 'brand_awareness_pk',
+        landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+        referrer: 'https://l.instagram.com/',
+        timestamp: '2026-10-24T18:10:00Z'
+      },
+      lastNonDirectTouch: {
+        source: 'instagram',
+        medium: 'bio',
+        campaign: 'brand_awareness_pk',
+        landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+        referrer: 'https://l.instagram.com/',
+        timestamp: '2026-10-24T18:10:00Z'
+      },
+      sourceGroup: 'Instagram',
+      sourceSubgroup: 'Instagram Bio',
+      isPaid: false,
+      campaignName: 'brand_awareness_pk',
+      utmSource: 'instagram',
+      utmMedium: 'bio',
+      utmCampaign: 'brand_awareness_pk',
+      landingPage: '/?utm_source=instagram&utm_medium=bio&utm_campaign=brand_awareness_pk',
+      referrer: 'https://l.instagram.com/',
+      captureMethod: 'utm_parameters',
+      confidence: 'high',
+      capturedAt: '2026-10-24T18:10:00Z'
+    }
   },
   {
     id: 'ord-1002',
@@ -133,7 +164,39 @@ export const INITIAL_ORDERS: Order[] = [
     status: 'confirmed',
     deliveryCourier: 'TCS Express',
     trackingNumber: 'TCS-8391023',
-    notes: 'Gift pack for elderly parents.'
+    notes: 'Gift pack for elderly parents.',
+    selfReportedSource: 'Facebook',
+    marketingAttribution: {
+      firstTouch: {
+        source: 'facebook',
+        medium: 'cpc',
+        campaign: 'joint_pain_karachi_leads',
+        landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+        referrer: 'https://m.facebook.com/',
+        timestamp: '2026-10-24T19:20:00Z'
+      },
+      lastNonDirectTouch: {
+        source: 'facebook',
+        medium: 'cpc',
+        campaign: 'joint_pain_karachi_leads',
+        landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+        referrer: 'https://m.facebook.com/',
+        timestamp: '2026-10-24T19:20:00Z'
+      },
+      sourceGroup: 'Facebook',
+      sourceSubgroup: 'Facebook Ads',
+      isPaid: true,
+      fbclid: 'fb_482910384',
+      campaignName: 'joint_pain_karachi_leads',
+      utmSource: 'facebook',
+      utmMedium: 'cpc',
+      utmCampaign: 'joint_pain_karachi_leads',
+      landingPage: '/?utm_source=facebook&utm_medium=cpc&utm_campaign=joint_pain_karachi_leads&fbclid=fb_482910384',
+      referrer: 'https://m.facebook.com/',
+      captureMethod: 'click_id',
+      confidence: 'high',
+      capturedAt: '2026-10-24T19:20:00Z'
+    }
   },
   {
     id: 'ord-1003',
@@ -162,7 +225,34 @@ export const INITIAL_ORDERS: Order[] = [
     outstandingBalance: 1700,
     codCollection: 1700,
     status: 'pending',
-    notes: 'Urgent delivery needed for knee pain.'
+    notes: 'Urgent delivery needed for knee pain.',
+    selfReportedSource: 'Google Search',
+    marketingAttribution: {
+      firstTouch: {
+        source: 'google',
+        medium: 'organic',
+        landingPage: '/products/pain-relief-oil-30ml',
+        referrer: 'https://www.google.com/',
+        timestamp: '2026-10-24T20:05:00Z'
+      },
+      lastNonDirectTouch: {
+        source: 'google',
+        medium: 'organic',
+        landingPage: '/products/pain-relief-oil-30ml',
+        referrer: 'https://www.google.com/',
+        timestamp: '2026-10-24T20:05:00Z'
+      },
+      sourceGroup: 'Google',
+      sourceSubgroup: 'Google Organic',
+      isPaid: false,
+      utmSource: 'google',
+      utmMedium: 'organic',
+      landingPage: '/products/pain-relief-oil-30ml',
+      referrer: 'https://www.google.com/',
+      captureMethod: 'referrer',
+      confidence: 'high',
+      capturedAt: '2026-10-24T20:05:00Z'
+    }
   },
   {
     id: 'ord-1004',
@@ -192,6 +282,30 @@ export const INITIAL_ORDERS: Order[] = [
     status: 'delivered',
     deliveryCourier: 'Leopards Courier',
     trackingNumber: 'LEO-7482910',
-    notes: 'Customer confirmed fast pain relief.'
+    notes: 'Customer confirmed fast pain relief.',
+    selfReportedSource: 'WhatsApp',
+    marketingAttribution: {
+      firstTouch: {
+        source: 'whatsapp',
+        landingPage: '/?utm_source=whatsapp',
+        referrer: 'https://api.whatsapp.com/',
+        timestamp: '2026-10-23T14:00:00Z'
+      },
+      lastNonDirectTouch: {
+        source: 'whatsapp',
+        landingPage: '/?utm_source=whatsapp',
+        referrer: 'https://api.whatsapp.com/',
+        timestamp: '2026-10-23T14:00:00Z'
+      },
+      sourceGroup: 'WhatsApp',
+      sourceSubgroup: 'WhatsApp',
+      isPaid: false,
+      utmSource: 'whatsapp',
+      landingPage: '/?utm_source=whatsapp',
+      referrer: 'https://api.whatsapp.com/',
+      captureMethod: 'utm_parameters',
+      confidence: 'high',
+      capturedAt: '2026-10-23T14:00:00Z'
+    }
   }
 ];

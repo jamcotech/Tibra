@@ -14,6 +14,7 @@ import type {
   OrderPricingSnapshot
 } from '../types/ecommerce';
 import { TIBRA_PRODUCTS, INITIAL_ORDERS, INITIAL_INVENTORY } from './mockData';
+import { attributionService } from './attributionService';
 
 const STORAGE_KEYS = {
   CART: 'tibra_cart_v1',
@@ -693,6 +694,8 @@ export const storeService = {
           },
         ];
 
+    const marketingAttribution = orderData.marketingAttribution || (typeof window !== 'undefined' ? attributionService.getOrderAttribution() : undefined);
+
     const newOrder: Order = {
       ...orderData,
       id: `ord-${Date.now()}`,
@@ -711,6 +714,8 @@ export const storeService = {
       statusHistory: initialHistory,
       pricingSnapshot,
       trackingAccessToken,
+      marketingAttribution,
+      selfReportedSource: orderData.selfReportedSource,
     };
 
     orders.unshift(newOrder);

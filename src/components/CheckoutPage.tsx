@@ -20,7 +20,8 @@ export const CheckoutPage: React.FC = () => {
     address: '',
     city: 'Lahore',
     paymentMethod: 'COD' as 'COD' | 'Direct Transfer',
-    notes: ''
+    notes: '',
+    selfReportedSource: ''
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -85,7 +86,8 @@ export const CheckoutPage: React.FC = () => {
         shippingFee,
         total,
         status: 'pending',
-        notes: formData.notes
+        notes: formData.notes,
+        selfReportedSource: formData.selfReportedSource.trim() || undefined
       });
 
       setLastCreatedOrder(order);
@@ -443,6 +445,27 @@ export const CheckoutPage: React.FC = () => {
                   onChange={handleChange}
                   className="w-full px-3 py-1.5 sm:py-2 rounded-lg border border-cream-300 focus:border-botanical-500 focus:ring-1.5 focus:ring-botanical-200 text-xs bg-cream-50/50 outline-none transition-all placeholder:text-stone-400 shadow-2xs"
                 />
+              </div>
+
+              {/* How did you hear about TIBRA NATURALS? (Optional Survey) */}
+              <div>
+                <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-0.5">
+                  How did you hear about TIBRA NATURALS? <span className="text-botanical-400 font-normal">(Optional)</span>
+                </label>
+                <select
+                  name="selfReportedSource"
+                  value={formData.selfReportedSource}
+                  onChange={handleChange}
+                  className="w-full px-3 py-1.5 sm:py-2 rounded-lg border border-cream-300 focus:border-botanical-500 focus:ring-1.5 focus:ring-botanical-200 text-xs bg-cream-50/50 outline-none transition-all text-botanical-900 shadow-2xs"
+                >
+                  <option value="">Please select an option (Optional)</option>
+                  <option value="Instagram">Instagram</option>
+                  <option value="Facebook">Facebook</option>
+                  <option value="Google Search">Google Search</option>
+                  <option value="Friend / Family">Friend / Family</option>
+                  <option value="WhatsApp">WhatsApp</option>
+                  <option value="Other">Other</option>
+                </select>
               </div>
 
               {/* Submit CTA — Compact and Refined */}

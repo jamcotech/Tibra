@@ -11,7 +11,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Eye,
-  PlusCircle
+  PlusCircle,
+  Share2,
+  Smartphone,
+  Globe,
+  Megaphone,
+  Compass,
+  MessageSquare,
+  HelpCircle
 } from 'lucide-react';
 import type { Order, StoreInventory, SalesAnalytics } from '../../types/ecommerce';
 import type { AdminTab } from '../components/AdminLayout';
@@ -33,6 +40,50 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 }) => {
   const recentOrders = orders.slice(0, 5);
   const lowStockItems = inventory.filter((item) => item.stock <= item.threshold);
+
+  const sourceStats = orders.reduce(
+    (acc, o) => {
+      const group = o.marketingAttribution?.sourceGroup || (o.selfReportedSource ? o.selfReportedSource : 'Direct');
+      const isPaid = Boolean(o.marketingAttribution?.isPaid);
+      const isSuccess = o.status !== 'cancelled' && o.status !== 'returned' && o.status !== 'returned_to_sender';
+      const rev = isSuccess ? o.total : 0;
+
+      if (group === 'Instagram') {
+        acc.instagram.orders += 1;
+        acc.instagram.revenue += rev;
+      } else if (group === 'Facebook') {
+        acc.facebook.orders += 1;
+        acc.facebook.revenue += rev;
+      } else if (group === 'Google' || group === 'Google Search') {
+        acc.google.orders += 1;
+        acc.google.revenue += rev;
+      } else if (group === 'WhatsApp') {
+        acc.whatsapp.orders += 1;
+        acc.whatsapp.revenue += rev;
+      } else if (group === 'Direct') {
+        acc.direct.orders += 1;
+        acc.direct.revenue += rev;
+      } else {
+        acc.unknown.orders += 1;
+        acc.unknown.revenue += rev;
+      }
+
+      if (isPaid) {
+        acc.paidAds.orders += 1;
+        acc.paidAds.revenue += rev;
+      }
+      return acc;
+    },
+    {
+      instagram: { orders: 0, revenue: 0 },
+      facebook: { orders: 0, revenue: 0 },
+      google: { orders: 0, revenue: 0 },
+      paidAds: { orders: 0, revenue: 0 },
+      direct: { orders: 0, revenue: 0 },
+      whatsapp: { orders: 0, revenue: 0 },
+      unknown: { orders: 0, revenue: 0 },
+    }
+  );
 
   const kpis = [
     {
@@ -203,6 +254,118 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <div className="text-lg font-bold text-amber-700 mt-0.5">
               {lowStockItems.length > 0 ? `${lowStockItems.length} Low Stock` : 'All Stock Healthy'}
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Marketing Attribution Quick Overview */}
+      <div className="bg-white border border-zinc-200 rounded-2xl p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Share2 className="w-4 h-4 text-[#748C48]" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[#252E15]">
+              Customer Acquisition & Marketing Attribution
+            </h2>
+          </div>
+          <button
+            onClick={() => onNavigateTab('reports')}
+            className="text-xs text-[#748C48] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <span>Full Attribution Report</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5">
+          <div className="p-3 rounded-xl bg-pink-50/60 border border-pink-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-pink-700 flex items-center gap-1">
+                <Smartphone className="w-3.5 h-3.5 text-pink-600" />
+                <span>Instagram</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.instagram.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.instagram.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-blue-700 flex items-center gap-1">
+                <Share2 className="w-3.5 h-3.5 text-blue-600" />
+                <span>Facebook</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.facebook.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.facebook.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1">
+                <Globe className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Google</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.google.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.google.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-amber-800 flex items-center gap-1">
+                <Megaphone className="w-3.5 h-3.5 text-amber-600" />
+                <span>Paid Ads</span>
+              </span>
+              <span className="text-xs font-bold text-amber-900">{sourceStats.paidAds.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.paidAds.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-zinc-100 border border-zinc-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-zinc-700 flex items-center gap-1">
+                <Compass className="w-3.5 h-3.5 text-zinc-500" />
+                <span>Direct</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.direct.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.direct.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-green-50/60 border border-green-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-green-700 flex items-center gap-1">
+                <MessageSquare className="w-3.5 h-3.5 text-green-600" />
+                <span>WhatsApp</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.whatsapp.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.whatsapp.revenue.toLocaleString()}
+            </span>
+          </div>
+
+          <div className="p-3 rounded-xl bg-zinc-100 border border-zinc-200">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-zinc-600 flex items-center gap-1">
+                <HelpCircle className="w-3.5 h-3.5 text-zinc-400" />
+                <span>Unattributed</span>
+              </span>
+              <span className="text-xs font-bold text-zinc-900">{sourceStats.unknown.orders}</span>
+            </div>
+            <span className="text-[10px] text-zinc-500 font-medium mt-1 block">
+              Rs. {sourceStats.unknown.revenue.toLocaleString()}
+            </span>
           </div>
         </div>
       </div>
