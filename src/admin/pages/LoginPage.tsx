@@ -8,8 +8,8 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }) => {
-  const [email, setEmail] = useState('admin@tibranaturals.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
@@ -24,15 +24,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
       if (ok) {
         onSuccess();
       } else {
-        setError('Invalid credentials. Use admin@tibranaturals.com / admin123 or any admin email.');
+        setError('Invalid email or password. Please verify your credentials.');
       }
     }, 400);
-  };
-
-  const handleDemoFill = () => {
-    setEmail('admin@tibranaturals.com');
-    setPassword('admin123');
-    setError('');
   };
 
   return (
@@ -82,7 +76,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
-                  placeholder="admin@tibranaturals.com"
+                  placeholder="Enter your email address"
                   className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                 />
               </div>
@@ -93,7 +87,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                 <label className="block text-xs font-semibold text-zinc-700 uppercase tracking-wider">
                   Password
                 </label>
-                <span className="text-xs text-zinc-500">Default: admin123</span>
               </div>
               <div className="relative">
                 <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -102,7 +95,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  placeholder="••••••••"
+                  placeholder="Enter your password"
                   className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                 />
               </div>
@@ -118,7 +111,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    <span>Sign In to Spree Dashboard</span>
+                    <span>Sign In to Admin Dashboard</span>
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -126,15 +119,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
             </div>
           </form>
 
-          {/* Quick Demo Helper */}
-          <div className="mt-6 pt-5 border-t border-zinc-100 flex items-center justify-between text-xs">
-            <button
-              type="button"
-              onClick={handleDemoFill}
-              className="text-[#748C48] hover:text-[#5F7339] font-semibold underline underline-offset-4 cursor-pointer"
-            >
-              Fill Demo Credentials (admin123)
-            </button>
+          {/* Back to store navigation */}
+          <div className="mt-6 pt-5 border-t border-zinc-100 flex items-center justify-center text-xs">
             <button
               type="button"
               onClick={onBackToStore}

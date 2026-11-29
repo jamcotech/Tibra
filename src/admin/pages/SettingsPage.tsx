@@ -4,7 +4,10 @@ import {
   CheckCircle,
   Truck,
   CreditCard,
-  FileText
+  FileText,
+  Lock,
+  ShieldCheck,
+  AlertCircle
 } from 'lucide-react';
 import type { StoreSettings, SenderSettings } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
@@ -13,6 +16,38 @@ export const SettingsPage: React.FC = () => {
   const [settings, setSettings] = useState<StoreSettings>(() => storeService.getSettings());
   const [senderSettings, setSenderSettings] = useState<SenderSettings>(() => storeService.getSenderSettings());
   const [isSaved, setIsSaved] = useState(false);
+
+  // Password Change State
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handlePasswordChange = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPasswordMsg(null);
+    if (!currentPassword) {
+      setPasswordMsg({ type: 'error', text: 'Please enter your current password.' });
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPasswordMsg({ type: 'error', text: 'New password must be at least 6 characters long.' });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordMsg({ type: 'error', text: 'New password and confirmation do not match.' });
+      return;
+    }
+    const res = storeService.changeAdminPassword(currentPassword, newPassword);
+    if (res.success) {
+      setPasswordMsg({ type: 'success', text: res.message });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } else {
+      setPasswordMsg({ type: 'error', text: res.message });
+    }
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -222,6 +257,87 @@ export const SettingsPage: React.FC = () => {
                 </span>
               </div>
             </label>
+          </div>
+        </div>
+
+        {/* Admin Access & Security (Change Password) */}
+        <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#252E15] font-serif flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#748C48]" />
+              <span>Admin Access & Security (Change Password)</span>
+            </h2>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Security Credentials</span>
+          </div>
+          <p className="text-xs text-zinc-500">
+            Update your administrative login password. Ensure your new password is at least 6 characters long.
+          </p>
+
+          {passwordMsg && (
+            <div className={`p-3 rounded-xl text-xs font-medium flex items-center gap-2 ${
+              passwordMsg.type === 'success'
+                ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                : 'bg-red-50 border border-red-200 text-red-700'
+            }`}>
+              {passwordMsg.type === 'success' ? (
+                <CheckCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              )}
+              <span>{passwordMsg.text}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                Current Password
+              </label>
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="Enter current password"
+                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                New Password
+              </label>
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Enter new password (min. 6 chars)"
+                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                Confirm New Password
+              </label>
+              <input
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Re-enter new password"
+                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={handlePasswordChange}
+              className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#252E15] hover:bg-[#34401E] text-white transition flex items-center gap-2 cursor-pointer shadow-xs"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#C5E18A]" />
+              <span>Update Password</span>
+            </button>
           </div>
         </div>
 

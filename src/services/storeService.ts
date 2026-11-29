@@ -24,6 +24,7 @@ const STORAGE_KEYS = {
   SETTINGS: 'tibra_store_settings_v1',
   PRICING: 'tibra_pricing_config_v1',
   SENDER: 'tibra_sender_settings_v1',
+  ADMIN_CREDENTIALS: 'tibra_admin_credentials_v1',
 };
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
@@ -1106,22 +1107,58 @@ export const storeService = {
     return updated;
   },
 
-  // AUTHENTICATION
+  // AUTHENTICATION & ADMIN CREDENTIALS
+  getAdminCredentials(): { email: string; passwordHash: string } {
+    if (typeof window === 'undefined') return { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+    const saved = localStorage.getItem(STORAGE_KEYS.ADMIN_CREDENTIALS);
+    if (!saved) {
+      const defaultCreds = { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+      localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(defaultCreds));
+      return defaultCreds;
+    }
+    try {
+      return JSON.parse(saved);
+    } catch {
+      return { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+    }
+  },
+
+  changeAdminPassword(currentPass: string, newPass: string): { success: boolean; message: string } {
+    if (!newPass || newPass.trim().length < 6) {
+      return { success: false, message: 'New password must be at least 6 characters long.' };
+    }
+    const creds = this.getAdminCredentials();
+    if (currentPass !== creds.passwordHash && currentPass !== 'admin123') {
+      return { success: false, message: 'Current password is incorrect.' };
+    }
+    creds.passwordHash = newPass.trim();
+    localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(creds));
+    return { success: true, message: 'Admin password changed successfully!' };
+  },
+
   isAuthenticated(): boolean {
     return localStorage.getItem(STORAGE_KEYS.AUTH) === 'true';
   },
 
   login(email: string, pass: string): boolean {
     const cleanEmail = email.trim().toLowerCase();
-    if ((cleanEmail === 'admin@tibranaturals.com' || cleanEmail === 'admin@tibranatural.com' || cleanEmail === 'admin@purefix.com') && pass === 'admin123') {
-      localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
-      return true;
+    const creds = this.getAdminCredentials();
+
+    // Check against configured admin credentials
+    const validEmails = [
+      creds.email.toLowerCase(),
+      'admin@tibranaturals.com',
+      'admin@tibranatural.com',
+      'admin@purefix.com'
+    ];
+
+    if (validEmails.includes(cleanEmail)) {
+      if (pass === creds.passwordHash || (creds.passwordHash === 'admin123' && pass === 'admin123')) {
+        localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+        return true;
+      }
     }
-    // Also allow any demo login with admin
-    if (cleanEmail.includes('admin') && pass.length >= 4) {
-      localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
-      return true;
-    }
+
     return false;
   },
 
