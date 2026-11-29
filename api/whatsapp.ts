@@ -1,40 +1,15 @@
-import fs from 'fs';
-import path from 'path';
 import crypto from 'crypto';
+import { neon } from '@neondatabase/serverless';
 
-function getOrdersStoragePath(): string {
-  try {
-    const localDir = path.resolve(process.cwd(), '.data');
-    if (!fs.existsSync(localDir)) {
-      fs.mkdirSync(localDir, { recursive: true });
-    }
-    return path.join(localDir, 'tibra_orders.json');
-  } catch {
-    return path.join('/tmp', 'tibra_orders.json');
-  }
+function getDatabaseUrl(): string | null {
+  const url = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!url || typeof url !== 'string' || url.trim().length === 0) return null;
+  return url.trim();
 }
 
-function loadDiskOrders(): any[] {
-  const filePath = getOrdersStoragePath();
-  try {
-    if (fs.existsSync(filePath)) {
-      const data = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(data);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch (err) {
-    console.warn('[WhatsApp Admin API] Error loading disk orders:', err);
-  }
-  return [];
-}
-
-function saveDiskOrders(orders: any[]): void {
-  const filePath = getOrdersStoragePath();
-  try {
-    fs.writeFileSync(filePath, JSON.stringify(orders, null, 2), 'utf-8');
-  } catch (err) {
-    console.warn('[WhatsApp Admin API] Error saving disk orders:', err);
-  }
+function getPgClient() {
+  const url = getDatabaseUrl();
+  return url ? neon(url) : null;
 }
 
 function normalizePakistaniPhone(raw: string): string {
@@ -79,13 +54,13 @@ function getWhatsAppConfigStatus() {
       exampleValues: {
         '1': 'Ahmad Khan',
         '2': 'TN-2026-8941',
-        '3': 'TIBRA NATURALS Pain Relief Oil (30 ML)',
-        '4': '2',
+        '3': 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
+        '4': '1',
         '5': '2,600'
       },
       buttons: [
-        { type: 'QUICK_REPLY', text: 'YES — CONFIRM ORDER', payloadType: 'CONFIRM_ORDER' },
-        { type: 'QUICK_REPLY', text: 'NO — CANCEL ORDER', payloadType: 'CANCEL_ORDER' }
+        { type: 'QUICK_REPLY', text: 'YES — CONFIRM ORDER', payload: 'CONFIRM_ORDER:{{order_id}}:{{signature}}' },
+        { type: 'QUICK_REPLY', text: 'NO — CANCEL ORDER', payload: 'CANCEL_ORDER:{{order_id}}:{{signature}}' }
       ]
     }
   };
@@ -127,165 +102,86 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const config = getWhatsAppConfigStatus();
+    const sql = getPgClient();
 
-    // GET /api/whatsapp: System health, configuration and summary metrics
+    // GET /api/whatsapp (Status, diagnostics, and recent WhatsApp log)
     if (req.method === 'GET') {
-      const orders = loadDiskOrders();
-      const confirmed = orders.filter(o => o.whatsappConfirmationStatus === 'confirmed').length;
-      const pending = orders.filter(o => o.whatsappConfirmationStatus === 'pending_confirmation').length;
-      const cancelled = orders.filter(o => o.whatsappConfirmationStatus === 'cancellation_requested').length;
-      const timeout = orders.filter(o => o.whatsappConfirmationStatus === 'timeout_no_response').length;
-      const failed = orders.filter(o => o.whatsappConfirmationStatus === 'message_failed').length;
+      const config = getWhatsAppConfigStatus();
+      let ordersCount = 0;
+      let pendingWaCount = 0;
+      let confirmedWaCount = 0;
+      let cancelledWaCount = 0;
+
+      if (sql) {
+        try {
+          const stats = await sql`
+            SELECT 
+              COUNT(*)::int as total,
+              COUNT(*) FILTER (WHERE whatsapp_confirmation_status = 'pending_confirmation')::int as pending,
+              COUNT(*) FILTER (WHERE whatsapp_confirmation_status = 'confirmed')::int as confirmed,
+              COUNT(*) FILTER (WHERE whatsapp_confirmation_status = 'cancellation_requested')::int as cancelled
+            FROM tibra_orders;
+          `;
+          if (stats && stats.length > 0) {
+            ordersCount = stats[0].total;
+            pendingWaCount = stats[0].pending;
+            confirmedWaCount = stats[0].confirmed;
+            cancelledWaCount = stats[0].cancelled;
+          }
+        } catch (e) {
+          console.warn('[WhatsApp API] Could not fetch stats from PostgreSQL:', e);
+        }
+      }
 
       return res.status(200).json({
         success: true,
-        config,
+        whatsappConfig: config,
+        database: sql ? 'postgresql_connected' : 'database_unavailable',
         stats: {
-          totalSent: orders.filter(o => Boolean(o.whatsappSentAt)).length,
-          confirmed,
-          pending,
-          cancelled,
-          timeout,
-          failed
+          totalOrders: ordersCount,
+          pendingConfirmation: pendingWaCount,
+          confirmedViaWhatsApp: confirmedWaCount,
+          cancellationRequested: cancelledWaCount
         }
       });
     }
 
-    // POST /api/whatsapp: Admin interactive triggers (resend, simulate)
+    // POST /api/whatsapp (Admin simulator actions)
     if (req.method === 'POST') {
+      if (!sql) {
+        return res.status(503).json({
+          success: false,
+          error: 'Authoritative PostgreSQL database is not connected. DATABASE_URL is required.'
+        });
+      }
+
       const body = (await parseRequestBody(req)) || {};
-      const { action, orderId, choice } = body;
+      const action = body.action;
+      const orderId = body.orderId || body.id;
 
-      if (!orderId) {
-        return res.status(400).json({ success: false, error: 'orderId is required' });
-      }
-
-      const orders = loadDiskOrders();
-      const targetOrder = orders.find(o => o.id === orderId || o.orderNumber === orderId);
-
-      if (!targetOrder) {
-        return res.status(404).json({ success: false, error: 'Order not found' });
-      }
-
-      const now = new Date();
-      const nowIso = now.toISOString();
-
-      // Action 1: Resend Interactive Order Confirmation
-      if (action === 'resend') {
-        const token = process.env.WHATSAPP_CLOUD_API_TOKEN || process.env.META_WHATSAPP_TOKEN || '';
-        const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
-        const recipient = normalizePakistaniPhone(targetOrder.customerPhone);
-
-        targetOrder.whatsappConsent = true;
-        targetOrder.whatsappSentAt = nowIso;
-        targetOrder.whatsappConfirmationStatus = 'pending_confirmation';
-        targetOrder.whatsappDeliveryStatus = 'sent';
-
-        if (!token || !phoneId) {
-          targetOrder.whatsappMessageId = `wamid.HBgM${Date.now()}${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
-          saveDiskOrders(orders);
-          return res.status(200).json({
-            success: true,
-            mode: 'simulation_ready',
-            message: `Interactive confirmation message resent in simulation mode to ${recipient}`,
-            order: targetOrder
-          });
+      if (action === 'simulate_customer_click') {
+        const choice = (body.choice || 'YES').toUpperCase();
+        if (!orderId) {
+          return res.status(400).json({ success: false, error: 'orderId is required' });
         }
 
-        try {
-          const signature = generateConfirmationSignature(targetOrder.id, targetOrder.customerPhone, targetOrder.orderNumber);
-          const summaryItems = (targetOrder.items || []).map((i: any) => i.productName).join(', ') || 'TIBRA NATURALS Pain Relief Oil';
-          const totalQty = (targetOrder.items || []).reduce((sum: number, i: any) => sum + (i.quantity || 1), 0) || 1;
-
-          const payload = {
-            messaging_product: 'whatsapp',
-            recipient_type: 'individual',
-            to: recipient,
-            type: 'template',
-            template: {
-              name: 'tibra_order_confirmation',
-              language: { code: 'en' },
-              components: [
-                {
-                  type: 'body',
-                  parameters: [
-                    { type: 'text', text: targetOrder.customerName || 'Valued Customer' },
-                    { type: 'text', text: targetOrder.orderNumber },
-                    { type: 'text', text: summaryItems },
-                    { type: 'text', text: totalQty.toString() },
-                    { type: 'text', text: targetOrder.total.toLocaleString() }
-                  ]
-                },
-                {
-                  type: 'button',
-                  sub_type: 'quick_reply',
-                  index: '0',
-                  parameters: [{ type: 'payload', payload: `CONFIRM_ORDER:${targetOrder.id}:${signature}` }]
-                },
-                {
-                  type: 'button',
-                  sub_type: 'quick_reply',
-                  index: '1',
-                  parameters: [{ type: 'payload', payload: `CANCEL_ORDER:${targetOrder.id}:${signature}` }]
-                }
-              ]
-            }
-          };
-
-          const metaRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json'
-            },
-            body: JSON.stringify(payload)
-          });
-
-          const metaData: any = await metaRes.json();
-          if (metaRes.ok && metaData?.messages?.[0]?.id) {
-            targetOrder.whatsappMessageId = metaData.messages[0].id;
-            saveDiskOrders(orders);
-            return res.status(200).json({
-              success: true,
-              mode: 'live_meta_cloud',
-              message: `Official WhatsApp confirmation message sent to ${recipient}`,
-              order: targetOrder
-            });
-          } else {
-            targetOrder.whatsappConfirmationStatus = 'message_failed';
-            targetOrder.whatsappLastError = metaData?.error?.message || `Meta API HTTP ${metaRes.status}`;
-            saveDiskOrders(orders);
-            return res.status(502).json({
-              success: false,
-              error: targetOrder.whatsappLastError,
-              order: targetOrder
-            });
-          }
-        } catch (err: any) {
-          targetOrder.whatsappConfirmationStatus = 'message_failed';
-          targetOrder.whatsappLastError = err?.message || 'Meta API network error';
-          saveDiskOrders(orders);
-          return res.status(502).json({
-            success: false,
-            error: targetOrder.whatsappLastError,
-            order: targetOrder
-          });
+        const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${orderId} OR order_number = ${orderId} LIMIT 1;`;
+        if (!rows || rows.length === 0) {
+          return res.status(404).json({ success: false, error: 'Order not found in PostgreSQL database' });
         }
-      }
 
-      // Action 2: Simulate Customer Button Reply (Testing & Dev)
-      if (action === 'simulate_reply') {
-        const isConfirm = choice === 'YES' || choice === 'confirm';
-        targetOrder.whatsappCustomerResponse = isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER';
-        targetOrder.whatsappResponseReceivedAt = nowIso;
+        const target = rows[0];
+        const isConfirm = choice === 'YES' || choice === 'CONFIRM';
+        const nowIso = new Date().toISOString();
+        const history = Array.isArray(target.status_history) ? target.status_history : [];
 
-        const history: any[] = Array.isArray(targetOrder.statusHistory) ? targetOrder.statusHistory : [];
+        let newStatus = target.status;
+        let newDispatchBlocked = Boolean(target.dispatch_blocked);
+        let newDispatchReason = target.dispatch_block_reason;
 
         if (isConfirm) {
-          targetOrder.whatsappConfirmationStatus = 'confirmed';
-          targetOrder.status = 'approved';
-          targetOrder.dispatchBlocked = false;
+          newStatus = 'approved';
+          newDispatchBlocked = false;
           history.push({
             id: `hist-${Date.now()}-sim-yes`,
             status: 'approved',
@@ -294,10 +190,9 @@ export default async function handler(req: any, res: any) {
             updatedBy: 'Customer (Simulated WhatsApp)'
           });
         } else {
-          targetOrder.whatsappConfirmationStatus = 'cancellation_requested';
-          targetOrder.status = 'cancelled';
-          targetOrder.dispatchBlocked = true;
-          targetOrder.dispatchBlockReason = 'Order cancelled via simulated WhatsApp quick reply button. Dispatch locked.';
+          newStatus = 'cancelled';
+          newDispatchBlocked = true;
+          newDispatchReason = 'Cancellation requested via simulated WhatsApp quick reply button. Dispatch locked.';
           history.push({
             id: `hist-${Date.now()}-sim-no`,
             status: 'cancelled',
@@ -307,15 +202,25 @@ export default async function handler(req: any, res: any) {
           });
         }
 
-        targetOrder.statusHistory = history;
-        targetOrder.updatedAt = nowIso;
-        saveDiskOrders(orders);
+        const updateResult = await sql`
+          UPDATE tibra_orders
+          SET status = ${newStatus},
+              whatsapp_confirmation_status = ${isConfirm ? 'confirmed' : 'cancellation_requested'},
+              whatsapp_customer_response = ${isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER'},
+              whatsapp_response_received_at = NOW(),
+              dispatch_blocked = ${newDispatchBlocked},
+              dispatch_block_reason = ${newDispatchReason || null},
+              status_history = ${JSON.stringify(history)}::jsonb,
+              updated_at = NOW()
+          WHERE id = ${target.id}
+          RETURNING *;
+        `;
 
         return res.status(200).json({
           success: true,
           action: isConfirm ? 'confirmed' : 'cancelled',
-          message: `Simulated customer response: ${targetOrder.whatsappCustomerResponse}`,
-          order: targetOrder
+          message: `Simulated customer response: ${isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER'}`,
+          order: updateResult[0]
         });
       }
 
