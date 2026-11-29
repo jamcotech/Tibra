@@ -9,7 +9,8 @@ import {
   ShieldCheck,
   AlertCircle,
   Eye,
-  EyeOff
+  EyeOff,
+  MessageSquare
 } from 'lucide-react';
 import type { StoreSettings, SenderSettings } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
@@ -262,6 +263,60 @@ export const SettingsPage: React.FC = () => {
                 </span>
               </div>
             </label>
+          </div>
+        </div>
+
+        {/* Official WhatsApp Cloud API & Template Status */}
+        <div className="bg-white border border-zinc-200 rounded-2xl p-6 space-y-4 shadow-sm">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#252E15] font-serif flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-emerald-600" />
+              <span>Official WhatsApp Interactive Order Confirmation Integration</span>
+            </h2>
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+              WhatsApp Cloud API Ready
+            </span>
+          </div>
+
+          <p className="text-xs text-zinc-500">
+            Real-time Meta WhatsApp Cloud API order confirmation dispatch with interactive YES / NO Quick Reply buttons and instant webhook feedback.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-zinc-500 block">Template Name & Category</span>
+              <div className="font-mono font-bold text-zinc-900">tibra_order_confirmation (UTILITY)</div>
+              <p className="text-[11px] text-zinc-600">
+                Official pre-configured template category for order verification without marketing surcharges.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-zinc-500 block">Webhook Verification Endpoint</span>
+              <div className="font-mono text-[11px] text-zinc-800 break-all">/api/webhooks/whatsapp</div>
+              <p className="text-[11px] text-zinc-600">
+                Subscribed to <code className="bg-zinc-200 px-1 rounded">messages</code> and <code className="bg-zinc-200 px-1 rounded">message_deliveries</code>.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-zinc-500 block">Customer Quick Reply Buttons</span>
+              <div className="space-y-1 font-semibold">
+                <div className="text-emerald-700">Button 1: YES — CONFIRM ORDER</div>
+                <div className="text-red-700">Button 2: NO — CANCEL ORDER</div>
+              </div>
+              <p className="text-[10px] text-zinc-500">
+                Signed cryptographic payload prevents button forgery and guarantees order matching.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+              <span className="text-[10px] uppercase font-bold text-zinc-500 block">Response Timeout Guard</span>
+              <div className="font-bold text-zinc-900">12 Hours (Editable)</div>
+              <p className="text-[11px] text-zinc-600">
+                Orders with no customer reply after 12 hours remain safely in Pending with a "No Response" tag.
+              </p>
+            </div>
           </div>
         </div>
 

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { sendWhatsAppConfirmationMessage, generateConfirmationSignature } from './_lib/whatsapp';
 
 // Self-contained types for Vercel Serverless
 interface OrderItem {
@@ -35,6 +36,19 @@ interface OrderRecord {
   marketingAttribution?: any;
   selfReportedSource?: string;
   reorderTokenUsed?: string;
+  whatsappConfirmationStatus?: string;
+  whatsappDeliveryStatus?: string;
+  whatsappSentAt?: string;
+  whatsappCustomerResponse?: string;
+  whatsappResponseReceivedAt?: string;
+  whatsappMessageId?: string;
+  whatsappLastError?: string;
+  whatsappConsent?: boolean;
+  whatsappConsentTimestamp?: string;
+  whatsappConsentWording?: string;
+  whatsappConfirmationToken?: string;
+  dispatchBlocked?: boolean;
+  dispatchBlockReason?: string;
   statusHistory?: any[];
   pricingSnapshot?: any;
   createdAt?: string;
@@ -185,9 +199,6 @@ const SEED_ORDERS: OrderRecord[] = [
 ];
 
 function loadOrders(): OrderRecord[] {
-  if (memoryOrders && Array.isArray(memoryOrders)) {
-    return memoryOrders;
-  }
   try {
     if (fs.existsSync(STORAGE_PATH)) {
       const content = fs.readFileSync(STORAGE_PATH, 'utf-8');
@@ -199,6 +210,9 @@ function loadOrders(): OrderRecord[] {
     }
   } catch (err) {
     console.warn('[Orders API] Failed reading storage file:', err);
+  }
+  if (memoryOrders && Array.isArray(memoryOrders)) {
+    return memoryOrders;
   }
   memoryOrders = [...SEED_ORDERS];
   saveOrders(memoryOrders);
@@ -294,6 +308,9 @@ export default async function handler(req: any, res: any) {
       const tax = body.tax ?? 0;
       const total = body.total ?? Math.max(0, subtotal - discount + shippingFee + tax);
 
+      const confirmationToken = generateConfirmationSignature(id, body.customerPhone, orderNumber);
+      const consent = body.whatsappConsent !== false; // Default true if opted in at checkout
+
       const newOrder: OrderRecord = {
         ...body,
         id,
@@ -313,9 +330,38 @@ export default async function handler(req: any, res: any) {
         tax,
         total,
         status: body.status || 'pending',
+        whatsappConfirmationStatus: body.whatsappConfirmationStatus || (consent ? 'pending_confirmation' : 'not_sent'),
+        whatsappDeliveryStatus: body.whatsappDeliveryStatus || (consent ? 'queued' : undefined),
+        whatsappSentAt: body.whatsappSentAt,
+        whatsappMessageId: body.whatsappMessageId,
+        whatsappLastError: body.whatsappLastError,
+        whatsappConsent: consent,
+        whatsappConsentTimestamp: body.whatsappConsentTimestamp || now.toISOString(),
+        whatsappConsentWording: body.whatsappConsentWording || 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+        whatsappConfirmationToken: confirmationToken,
+        dispatchBlocked: body.dispatchBlocked || false,
+        dispatchBlockReason: body.dispatchBlockReason,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString()
       };
+
+      // If consent was granted and message not yet sent via live Meta API, trigger dispatch
+      if (consent && (!body.whatsappMessageId || body.whatsappConfirmationStatus === 'pending_confirmation')) {
+        try {
+          const sendResult = await sendWhatsAppConfirmationMessage(newOrder as any);
+          newOrder.whatsappDeliveryStatus = sendResult.status;
+          newOrder.whatsappConfirmationStatus = sendResult.confirmationStatus;
+          newOrder.whatsappSentAt = sendResult.sentAt;
+          newOrder.whatsappMessageId = sendResult.messageId || newOrder.whatsappMessageId;
+          if (sendResult.error) {
+            newOrder.whatsappLastError = sendResult.error;
+          }
+        } catch (err: any) {
+          console.warn('[Orders API] Automatic WhatsApp confirmation send error:', err);
+          newOrder.whatsappConfirmationStatus = 'message_failed';
+          newOrder.whatsappLastError = err?.message || 'Send error';
+        }
+      }
 
       // Check if order already exists by id or orderNumber
       const existingIdx = orders.findIndex(o => o.id === id || o.orderNumber === orderNumber);

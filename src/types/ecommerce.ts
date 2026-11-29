@@ -48,6 +48,44 @@ export type OrderStatus =
   | 'held_at_hub'
   | 'returned_to_sender';
 
+export type WhatsAppConfirmationStatus =
+  | 'pending_confirmation'
+  | 'confirmed'
+  | 'cancellation_requested'
+  | 'no_response'
+  | 'message_failed'
+  | 'not_sent';
+
+export type WhatsAppDeliveryStatus =
+  | 'queued'
+  | 'sent'
+  | 'delivered'
+  | 'read'
+  | 'failed';
+
+export type WhatsAppCustomerResponse =
+  | 'YES — CONFIRM ORDER'
+  | 'NO — CANCEL ORDER'
+  | 'none';
+
+export interface WhatsAppOrderConfirmationInfo {
+  status: WhatsAppConfirmationStatus;
+  deliveryStatus: WhatsAppDeliveryStatus;
+  sentAt?: string;
+  response?: WhatsAppCustomerResponse;
+  responseReceivedAt?: string;
+  messageId?: string;
+  lastError?: string;
+  consent: boolean;
+  consentTimestamp?: string;
+  consentWording?: string;
+  token?: string;
+  dispatchBlocked?: boolean;
+  dispatchBlockReason?: string;
+  reminderSentAt?: string;
+  attempts?: number;
+}
+
 export interface OrderItem {
   productId: string;
   productName: string;
@@ -182,6 +220,19 @@ export interface Order {
   selfReportedSource?: string;
   reorderTokenUsed?: string;
   purchaseSequence?: PurchaseSequenceInfo;
+  whatsappConfirmationStatus?: WhatsAppConfirmationStatus;
+  whatsappDeliveryStatus?: WhatsAppDeliveryStatus;
+  whatsappSentAt?: string;
+  whatsappCustomerResponse?: WhatsAppCustomerResponse;
+  whatsappResponseReceivedAt?: string;
+  whatsappMessageId?: string;
+  whatsappLastError?: string;
+  whatsappConsent?: boolean;
+  whatsappConsentTimestamp?: string;
+  whatsappConsentWording?: string;
+  whatsappConfirmationToken?: string;
+  dispatchBlocked?: boolean;
+  dispatchBlockReason?: string;
 }
 
 export interface PackagePricingItem {

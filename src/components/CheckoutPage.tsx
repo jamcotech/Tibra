@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { storeService, calculateItemPrice, calculateCartTotal } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
@@ -60,6 +60,7 @@ export const CheckoutPage: React.FC = () => {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [whatsappConsent, setWhatsappConsent] = useState(true);
 
   const cartSummary = calculateCartTotal(cart);
   const shippingFee = cartSummary.shippingFee;
@@ -123,7 +124,11 @@ export const CheckoutPage: React.FC = () => {
         status: 'pending',
         notes: formData.notes,
         selfReportedSource: formData.selfReportedSource.trim() || undefined,
-        reorderTokenUsed: activeReorderToken || undefined
+        reorderTokenUsed: activeReorderToken || undefined,
+        whatsappConsent,
+        whatsappConsentTimestamp: new Date().toISOString(),
+        whatsappConsentWording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+        whatsappConfirmationStatus: whatsappConsent ? 'pending_confirmation' : 'not_sent'
       });
 
       setLastCreatedOrder(order);
@@ -515,6 +520,27 @@ export const CheckoutPage: React.FC = () => {
                   <option value="WhatsApp">WhatsApp</option>
                   <option value="Other">Other</option>
                 </select>
+              </div>
+
+              {/* WhatsApp Order Confirmation Permission / Consent */}
+              <div className="p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/90 shadow-2xs space-y-1.5">
+                <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={whatsappConsent}
+                    onChange={(e) => setWhatsappConsent(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 text-[#748C48] rounded border-emerald-300 focus:ring-[#748C48] cursor-pointer"
+                  />
+                  <div className="flex-1 text-xs">
+                    <div className="flex items-center gap-1.5 font-bold text-[#252E15]">
+                      <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-100" />
+                      <span>Instant WhatsApp Order Confirmation & Tracking</span>
+                    </div>
+                    <p className="text-[11px] text-zinc-600 mt-0.5 leading-snug">
+                      Receive an interactive WhatsApp message with Order No., payable amount, and one-click YES / NO confirmation buttons. No promotional spam.
+                    </p>
+                  </div>
+                </label>
               </div>
 
               {/* Submit CTA — Compact and Refined */}

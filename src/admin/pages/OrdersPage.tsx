@@ -86,6 +86,10 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [customToDate, setCustomToDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [sourceFilter, setSourceFilter] = useState<string>('all');
+  const [whatsappFilter, setWhatsappFilter] = useState<string>('all');
+  const [whatsappTimeoutHours] = useState<number>(12);
+  const [isResendingWA, setIsResendingWA] = useState<boolean>(false);
+  const [isSimulatingWA, setIsSimulatingWA] = useState<boolean>(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -196,6 +200,16 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
   const handleSaveOrderStatus = () => {
     if (!detailOrder) return;
+
+    // Dispatch guard: Prevent dispatch if cancellation requested via WhatsApp
+    if (
+      (detailOrder.dispatchBlocked || detailOrder.whatsappConfirmationStatus === 'cancellation_requested') &&
+      ['approved', 'ready_for_dispatch', 'dispatched', 'delivered'].includes(editingStatus)
+    ) {
+      showFeedback('Dispatch Blocked: Customer requested cancellation via WhatsApp. Finalize cancellation or resolve before dispatching.', 'error');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const updated = storeService.updateOrderStatusWithAudit(
@@ -252,6 +266,166 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       storeService.deleteOrder(orderId);
       closeModal();
       onRefresh();
+    }
+  };
+
+  // WhatsApp Confirmation Helpers & Handlers
+  const isWATimedOut = (order: Order, timeoutHours = whatsappTimeoutHours): boolean => {
+    if (order.whatsappConfirmationStatus !== 'pending_confirmation') return false;
+    if (!order.whatsappSentAt) return false;
+    const sent = new Date(order.whatsappSentAt).getTime();
+    return Date.now() - sent > timeoutHours * 3600 * 1000;
+  };
+
+  const getWhatsAppBadge = (order: Order) => {
+    const isTimeout = isWATimedOut(order);
+    const status = order.whatsappConfirmationStatus;
+
+    if (status === 'confirmed') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+          <span>WA: Confirmed</span>
+        </span>
+      );
+    }
+    if (status === 'cancellation_requested') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-red-100 text-red-800 border border-red-300">
+          <AlertCircle className="w-3 h-3 text-red-600" />
+          <span>WA: Cancel Req</span>
+        </span>
+      );
+    }
+    if (status === 'no_response' || (status === 'pending_confirmation' && isTimeout)) {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+          <Clock className="w-3 h-3 text-amber-600" />
+          <span>WA: No Response</span>
+        </span>
+      );
+    }
+    if (status === 'pending_confirmation') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-sky-50 text-sky-800 border border-sky-300">
+          <Clock className="w-3 h-3 text-sky-600" />
+          <span>WA: Pending</span>
+        </span>
+      );
+    }
+    if (status === 'message_failed') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-50 text-rose-800 border border-rose-300">
+          <AlertCircle className="w-3 h-3 text-rose-600" />
+          <span>WA: Failed</span>
+        </span>
+      );
+    }
+    return null;
+  };
+
+  const handleResendWhatsApp = async (order: Order) => {
+    if (!order) return;
+    if (order.whatsappConfirmationStatus === 'confirmed') {
+      showFeedback('Order is already confirmed by the customer. Duplicate confirmation request prevented.', 'error');
+      return;
+    }
+    if (order.status === 'cancelled') {
+      showFeedback('Cannot send confirmation message to a cancelled order.', 'error');
+      return;
+    }
+
+    setIsResendingWA(true);
+    try {
+      const res = await fetch('/api/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'resend', orderId: order.id })
+      });
+      const data = await res.json();
+      if (data.success && data.order) {
+        setDetailOrder(data.order);
+        storeService.updateOrderWhatsAppStatus(order.id, data.order);
+        onRefresh();
+        showFeedback('WhatsApp confirmation message resent successfully!');
+      } else {
+        // Fallback local simulation update if running without serverless
+        const nowIso = new Date().toISOString();
+        const updated = storeService.updateOrderWhatsAppStatus(order.id, {
+          whatsappConfirmationStatus: 'pending_confirmation',
+          whatsappDeliveryStatus: 'sent',
+          whatsappSentAt: nowIso,
+          whatsappMessageId: `wamid.HBgM${Date.now()}`
+        });
+        setDetailOrder(updated);
+        onRefresh();
+        showFeedback('WhatsApp confirmation message resent (Simulated mode).');
+      }
+    } catch (err: any) {
+      showFeedback(err?.message || 'Failed to resend WhatsApp confirmation', 'error');
+    } finally {
+      setIsResendingWA(false);
+    }
+  };
+
+  const handleSimulateWhatsAppResponse = async (order: Order, choice: 'YES' | 'NO') => {
+    if (!order) return;
+    setIsSimulatingWA(true);
+    try {
+      const res = await fetch('/api/whatsapp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'simulate_reply', orderId: order.id, choice })
+      });
+      const data = await res.json();
+      if (data.success && data.order) {
+        setDetailOrder(data.order);
+        storeService.updateOrderWhatsAppStatus(order.id, data.order);
+        onRefresh();
+        showFeedback(data.message || 'WhatsApp customer response simulated.');
+      } else {
+        const isConfirm = choice === 'YES';
+        const nowPkt = new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) + ' PKT';
+        const updated = storeService.updateOrderWhatsAppStatus(order.id, {
+          whatsappConfirmationStatus: isConfirm ? 'confirmed' : 'cancellation_requested',
+          whatsappCustomerResponse: isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER',
+          whatsappResponseReceivedAt: nowPkt,
+          status: isConfirm && (order.status === 'pending' || order.status === 'order_placed') ? 'approved' : order.status,
+          dispatchBlocked: !isConfirm,
+          dispatchBlockReason: !isConfirm ? 'Customer requested cancellation via WhatsApp Quick Reply. Dispatch locked.' : undefined
+        });
+        setDetailOrder(updated);
+        onRefresh();
+        showFeedback(isConfirm ? 'Simulated customer confirmed order (YES)' : 'Simulated customer cancelled order (NO)');
+      }
+    } catch (err: any) {
+      showFeedback(err?.message || 'Simulation error', 'error');
+    } finally {
+      setIsSimulatingWA(false);
+    }
+  };
+
+  const handleFinalizeCancellation = (order: Order) => {
+    if (window.confirm(`Finalize cancellation for order ${order.orderNumber}? This will mark the order as Cancelled and record in audit log.`)) {
+      try {
+        storeService.updateOrderStatusWithAudit(
+          order.id,
+          'cancelled',
+          undefined,
+          undefined,
+          'Order cancelled following customer request via WhatsApp Quick Reply [NO]',
+          'Administrator'
+        );
+        const waUpdated = storeService.updateOrderWhatsAppStatus(order.id, {
+          dispatchBlocked: true,
+          dispatchBlockReason: 'Order cancelled permanently upon customer WhatsApp request.'
+        });
+        setDetailOrder(waUpdated);
+        onRefresh();
+        showFeedback(`Order ${order.orderNumber} successfully marked as Cancelled.`);
+      } catch (err: any) {
+        showFeedback(err.message || 'Failed to cancel order', 'error');
+      }
     }
   };
 
@@ -388,6 +562,24 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           if (!group.includes('referral')) return false;
         } else if (sourceFilter === 'unknown') {
           if (group !== 'unknown' && attr) return false;
+        }
+      }
+
+      // WhatsApp Confirmation Status filter
+      if (whatsappFilter !== 'all') {
+        const isTimeout = isWATimedOut(order);
+        const wStatus = order.whatsappConfirmationStatus;
+
+        if (whatsappFilter === 'pending_confirmation') {
+          if (wStatus !== 'pending_confirmation' || isTimeout) return false;
+        } else if (whatsappFilter === 'confirmed') {
+          if (wStatus !== 'confirmed') return false;
+        } else if (whatsappFilter === 'cancellation_requested') {
+          if (wStatus !== 'cancellation_requested') return false;
+        } else if (whatsappFilter === 'no_response') {
+          if (wStatus !== 'no_response' && !(wStatus === 'pending_confirmation' && isTimeout)) return false;
+        } else if (whatsappFilter === 'message_failed') {
+          if (wStatus !== 'message_failed' && order.whatsappDeliveryStatus !== 'failed') return false;
         }
       }
 
@@ -1102,6 +1294,23 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               </select>
             </div>
 
+            {/* WhatsApp Order Confirmation Status Filter */}
+            <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1.5 text-xs text-zinc-700">
+              <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
+              <select
+                value={whatsappFilter}
+                onChange={(e) => setWhatsappFilter(e.target.value)}
+                className="bg-transparent text-xs text-zinc-800 outline-none cursor-pointer font-medium"
+              >
+                <option value="all">WhatsApp: All Orders</option>
+                <option value="pending_confirmation">⏳ Pending Confirmation</option>
+                <option value="confirmed">✅ Confirmed</option>
+                <option value="cancellation_requested">🚫 Cancellation Requested</option>
+                <option value="no_response">⏰ No Response</option>
+                <option value="message_failed">⚠️ Message Failed</option>
+              </select>
+            </div>
+
             {/* Sort Order */}
             <button
               onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
@@ -1231,6 +1440,17 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                         >
                           {STATUS_LABELS[order.status] || order.status}
                         </span>
+                        {order.whatsappConfirmationStatus && (
+                          <div className="mt-1">
+                            {getWhatsAppBadge(order)}
+                          </div>
+                        )}
+                        {order.dispatchBlocked && (
+                          <div className="mt-1 text-[9.5px] font-bold text-red-600 flex items-center gap-0.5">
+                            <AlertCircle className="w-2.5 h-2.5 shrink-0" />
+                            <span>Dispatch Locked</span>
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-4 px-4">
@@ -1337,6 +1557,34 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
                 )}
                 <span>{actionMessage.text}</span>
+              </div>
+            )}
+
+            {/* Cancellation Requested Alert Banner */}
+            {(detailOrder.whatsappConfirmationStatus === 'cancellation_requested' || detailOrder.dispatchBlocked) && (
+              <div className="p-4 rounded-2xl bg-red-50 border-2 border-red-400 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-red-900 shadow-sm animate-pulse">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-bold text-xs uppercase tracking-wider text-red-900">
+                      ⚠️ Dispatch Blocked — Cancellation Requested by Customer
+                    </h4>
+                    <p className="text-[11px] text-red-800 mt-0.5 leading-snug">
+                      Customer clicked <strong>NO — CANCEL ORDER</strong> via WhatsApp Quick Reply button.
+                      Further courier booking, dispatch and manifest generation are locked.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleFinalizeCancellation(detailOrder)}
+                    className="px-4 py-1.5 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white transition cursor-pointer shadow-xs"
+                  >
+                    Finalize Cancellation
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1586,6 +1834,130 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               )}
             </div>
 
+            {/* WhatsApp Interactive Confirmation & Response Card */}
+            <div className="p-4 rounded-2xl bg-white border border-zinc-200 shadow-2xs space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-100 pb-2">
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                    <MessageSquare className="w-4 h-4 text-emerald-700" />
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-[#252E15]">
+                      WhatsApp Order Confirmation (Official Cloud API)
+                    </h3>
+                    <p className="text-[10px] text-zinc-500">
+                      Interactive template message with YES / NO quick reply buttons
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                  {getWhatsAppBadge(detailOrder)}
+                  <button
+                    type="button"
+                    disabled={isResendingWA || detailOrder.whatsappConfirmationStatus === 'confirmed' || detailOrder.status === 'cancelled'}
+                    onClick={() => handleResendWhatsApp(detailOrder)}
+                    className="px-3 py-1 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs"
+                    title={detailOrder.whatsappConfirmationStatus === 'confirmed' ? 'Already confirmed by customer' : 'Resend WhatsApp confirmation template'}
+                  >
+                    <RefreshCw className={`w-3 h-3 ${isResendingWA ? 'animate-spin' : ''}`} />
+                    <span>{isResendingWA ? 'Sending...' : 'Resend Confirmation'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Delivery and Customer Response Matrix */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-zinc-50 p-3 rounded-xl text-xs">
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-zinc-500 block">Confirmation State</span>
+                  <span className="font-semibold text-zinc-900 capitalize">
+                    {(detailOrder.whatsappConfirmationStatus || 'not_sent').replace('_', ' ')}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-zinc-500 block">Delivery Status</span>
+                  <span className="font-semibold text-zinc-900 capitalize">
+                    {detailOrder.whatsappDeliveryStatus || '—'}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-zinc-500 block">Customer Response</span>
+                  <span className={`font-bold ${
+                    detailOrder.whatsappCustomerResponse?.includes('YES')
+                      ? 'text-emerald-700'
+                      : detailOrder.whatsappCustomerResponse?.includes('NO')
+                      ? 'text-red-700'
+                      : 'text-zinc-600'
+                  }`}>
+                    {detailOrder.whatsappCustomerResponse || (isWATimedOut(detailOrder) ? 'No Response (Timed out)' : 'Pending Customer Action')}
+                  </span>
+                </div>
+
+                <div>
+                  <span className="text-[10px] uppercase font-bold text-zinc-500 block">Sent At</span>
+                  <span className="text-zinc-700 font-mono text-[11px]">
+                    {detailOrder.whatsappSentAt ? new Date(detailOrder.whatsappSentAt).toLocaleString('en-PK', { timeZone: 'Asia/Karachi' }) : '—'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Additional Technical Metadata */}
+              <div className="flex flex-wrap items-center justify-between text-[11px] text-zinc-500 pt-1 border-t border-zinc-100 gap-2">
+                <div className="flex items-center gap-2">
+                  <span>Message ID:</span>
+                  <code className="bg-zinc-100 px-2 py-0.5 rounded text-[10px] text-zinc-700 font-mono">
+                    {detailOrder.whatsappMessageId || 'Pending live dispatch'}
+                  </code>
+                </div>
+
+                {detailOrder.whatsappResponseReceivedAt && (
+                  <div>
+                    <span>Response Received:</span>
+                    <strong className="text-zinc-800 ml-1 font-mono">{detailOrder.whatsappResponseReceivedAt}</strong>
+                  </div>
+                )}
+              </div>
+
+              {/* Error Alert if any */}
+              {detailOrder.whatsappLastError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-800 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <div>
+                    <span className="font-bold">WhatsApp API Notice: </span>
+                    <span>{detailOrder.whatsappLastError}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Simulation Testing Tool inside Admin */}
+              <div className="p-2.5 rounded-xl bg-zinc-50/80 border border-dashed border-zinc-300 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <div className="text-[11px] text-zinc-600">
+                  <strong className="text-zinc-800">WhatsApp Simulator: </strong>
+                  <span>Test Meta webhook interactive button reply for this order</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSimulatingWA}
+                    onClick={() => handleSimulateWhatsAppResponse(detailOrder, 'YES')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition cursor-pointer"
+                  >
+                    Simulate YES [Confirm]
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSimulatingWA}
+                    onClick={() => handleSimulateWhatsAppResponse(detailOrder, 'NO')}
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-50 hover:bg-red-100 text-red-800 border border-red-300 transition cursor-pointer"
+                  >
+                    Simulate NO [Cancel]
+                  </button>
+                </div>
+              </div>
+            </div>
+
             {/* Ordered Line Items with Pricing Breakdown */}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-600 mb-2 flex items-center justify-between">
@@ -1646,6 +2018,21 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 <Truck className="w-4 h-4 text-[#748C48]" />
                 <span>Order Status & Courier Dispatch Controls</span>
               </h3>
+
+              {/* Dispatch Blocked Warning if cancellation requested */}
+              {(detailOrder.dispatchBlocked || detailOrder.whatsappConfirmationStatus === 'cancellation_requested') && (
+                <div className="p-3 rounded-xl bg-red-100 border border-red-300 text-red-900 flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <div className="text-xs">
+                    <p className="font-bold text-red-800">
+                      Courier Dispatch Blocked: Cancellation Requested
+                    </p>
+                    <p className="text-[11px] text-red-700 mt-0.5">
+                      Customer requested cancellation via WhatsApp Quick Reply. Changing status to Approved, Ready for Dispatch, or Dispatched is prevented until resolved.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>

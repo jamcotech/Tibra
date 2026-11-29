@@ -717,6 +717,19 @@ export const storeService = {
       trackingAccessToken,
       marketingAttribution,
       selfReportedSource: orderData.selfReportedSource,
+      whatsappConfirmationStatus: orderData.whatsappConfirmationStatus || (orderData.whatsappConsent !== false ? 'pending_confirmation' : 'not_sent'),
+      whatsappDeliveryStatus: orderData.whatsappDeliveryStatus || (orderData.whatsappConsent !== false ? 'queued' : undefined),
+      whatsappSentAt: orderData.whatsappSentAt,
+      whatsappCustomerResponse: orderData.whatsappCustomerResponse || 'none',
+      whatsappResponseReceivedAt: orderData.whatsappResponseReceivedAt,
+      whatsappMessageId: orderData.whatsappMessageId,
+      whatsappLastError: orderData.whatsappLastError,
+      whatsappConsent: orderData.whatsappConsent !== false,
+      whatsappConsentTimestamp: orderData.whatsappConsentTimestamp || now.toISOString(),
+      whatsappConsentWording: orderData.whatsappConsentWording || 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+      whatsappConfirmationToken: orderData.whatsappConfirmationToken,
+      dispatchBlocked: orderData.dispatchBlocked || false,
+      dispatchBlockReason: orderData.dispatchBlockReason,
     };
 
     orders.unshift(newOrder);
@@ -733,7 +746,27 @@ export const storeService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newOrder)
-      }).catch(err => {
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.success && data.order) {
+          // Merge server-assigned WhatsApp details (e.g. messageId, sentAt)
+          const currentOrders = this.getOrders();
+          const targetIdx = currentOrders.findIndex(o => o.id === newOrder.id || o.orderNumber === newOrder.orderNumber);
+          if (targetIdx !== -1) {
+            currentOrders[targetIdx] = {
+              ...currentOrders[targetIdx],
+              whatsappMessageId: data.order.whatsappMessageId || currentOrders[targetIdx].whatsappMessageId,
+              whatsappSentAt: data.order.whatsappSentAt || currentOrders[targetIdx].whatsappSentAt,
+              whatsappDeliveryStatus: data.order.whatsappDeliveryStatus || currentOrders[targetIdx].whatsappDeliveryStatus,
+              whatsappConfirmationStatus: data.order.whatsappConfirmationStatus || currentOrders[targetIdx].whatsappConfirmationStatus
+            };
+            localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(currentOrders));
+            window.dispatchEvent(new Event('tibra_orders_updated'));
+          }
+        }
+      })
+      .catch(err => {
         console.warn('[storeService] Failed syncing order to /api/orders:', err);
       });
     }
@@ -877,6 +910,35 @@ export const storeService = {
 
     window.dispatchEvent(new Event('tibra_orders_updated'));
     window.dispatchEvent(new Event('purefix_orders_updated'));
+    return updatedOrder;
+  },
+
+  updateOrderWhatsAppStatus(orderId: string, updates: Partial<Order>): Order {
+    const orders = this.getOrders();
+    const orderIndex = orders.findIndex(o => o.id === orderId);
+    if (orderIndex === -1) {
+      throw new Error(`Order ${orderId} not found`);
+    }
+
+    const updatedOrder: Order = {
+      ...orders[orderIndex],
+      ...updates
+    };
+
+    orders[orderIndex] = updatedOrder;
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      fetch('/api/orders', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: orderId, ...updates })
+      }).catch(err => {
+        console.warn('[storeService] Failed syncing WhatsApp updates to /api/orders:', err);
+      });
+    }
+
+    window.dispatchEvent(new Event('tibra_orders_updated'));
     return updatedOrder;
   },
 

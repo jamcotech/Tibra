@@ -73,6 +73,10 @@ export const OrderInquiryModal: React.FC<OrderInquiryModalProps> = ({ isOpen, on
       total: grandTotal,
       status: 'pending',
       notes: notes ? `Customer Note: ${notes}` : 'Placed via Header Quick Order Modal',
+      whatsappConsent: true,
+      whatsappConsentTimestamp: new Date().toISOString(),
+      whatsappConsentWording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+      whatsappConfirmationStatus: 'pending_confirmation'
     });
 
     setCreatedOrder(order);
