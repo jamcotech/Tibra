@@ -54,6 +54,7 @@ export const CheckoutPage: React.FC = () => {
     let prefillName = '';
     let prefillPhone = '';
     let prefillAddress = '';
+    let prefillCity = '';
     let prefillNotes = '';
     if (typeof window !== 'undefined') {
       try {
@@ -63,6 +64,7 @@ export const CheckoutPage: React.FC = () => {
           prefillName = parsed.name || '';
           prefillPhone = parsed.phone || '';
           prefillAddress = parsed.address || '';
+          prefillCity = parsed.city || '';
           prefillNotes = parsed.notes || '';
           localStorage.removeItem('tibra_checkout_prefill');
         }
@@ -75,7 +77,7 @@ export const CheckoutPage: React.FC = () => {
       phone: prefillPhone,
       email: '',
       address: prefillAddress,
-      city: 'Lahore',
+      city: prefillCity || '',
       paymentMethod: 'COD' as 'COD' | 'Direct Transfer',
       notes: prefillNotes,
       selfReportedSource: ''
@@ -354,111 +356,15 @@ export const CheckoutPage: React.FC = () => {
                 <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-0.5">
                   City <span className="text-red-500">*</span>
                 </label>
-                <select
+                <input
+                  type="text"
                   name="city"
+                  required
+                  placeholder="e.g. Lahore, Karachi, Rawalpindi"
                   value={formData.city}
                   onChange={handleChange}
-                  className="w-full px-3 py-1.5 sm:py-2 rounded-lg border border-cream-300 focus:border-botanical-500 focus:ring-1.5 focus:ring-botanical-200 text-xs sm:text-sm bg-cream-50/50 outline-none transition-all shadow-2xs"
-                >
-                  <optgroup label="Federal Capital">
-                    <option value="Islamabad">Islamabad</option>
-                  </optgroup>
-                  <optgroup label="Punjab">
-                    <option value="Lahore">Lahore</option>
-                    <option value="Faisalabad">Faisalabad</option>
-                    <option value="Rawalpindi">Rawalpindi</option>
-                    <option value="Multan">Multan</option>
-                    <option value="Gujranwala">Gujranwala</option>
-                    <option value="Sialkot">Sialkot</option>
-                    <option value="Sargodha">Sargodha</option>
-                    <option value="Bahawalpur">Bahawalpur</option>
-                    <option value="Sahiwal">Sahiwal</option>
-                    <option value="Gujrat">Gujrat</option>
-                    <option value="Kasur">Kasur</option>
-                    <option value="Jhelum">Jhelum</option>
-                    <option value="Sheikhupura">Sheikhupura</option>
-                    <option value="Rahim Yar Khan">Rahim Yar Khan</option>
-                    <option value="Okara">Okara</option>
-                    <option value="Dera Ghazi Khan">Dera Ghazi Khan</option>
-                    <option value="Mianwali">Mianwali</option>
-                    <option value="Attock">Attock</option>
-                    <option value="Chakwal">Chakwal</option>
-                    <option value="Jhang">Jhang</option>
-                    <option value="Toba Tek Singh">Toba Tek Singh</option>
-                    <option value="Hafizabad">Hafizabad</option>
-                    <option value="Khanewal">Khanewal</option>
-                    <option value="Vehari">Vehari</option>
-                    <option value="Muzaffargarh">Muzaffargarh</option>
-                    <option value="Mandi Bahauddin">Mandi Bahauddin</option>
-                    <option value="Bahawalnagar">Bahawalnagar</option>
-                    <option value="Murree">Murree</option>
-                  </optgroup>
-                  <optgroup label="Sindh">
-                    <option value="Karachi">Karachi</option>
-                    <option value="Hyderabad">Hyderabad</option>
-                    <option value="Sukkur">Sukkur</option>
-                    <option value="Larkana">Larkana</option>
-                    <option value="Nawabshah">Nawabshah (Shaheed Benazirabad)</option>
-                    <option value="Mirpur Khas">Mirpur Khas</option>
-                    <option value="Jacobabad">Jacobabad</option>
-                    <option value="Shikarpur">Shikarpur</option>
-                    <option value="Khairpur">Khairpur</option>
-                    <option value="Thatta">Thatta</option>
-                    <option value="Badin">Badin</option>
-                    <option value="Dadu">Dadu</option>
-                    <option value="Tando Adam">Tando Adam</option>
-                    <option value="Ghotki">Ghotki</option>
-                    <option value="Kotri">Kotri</option>
-                  </optgroup>
-                  <optgroup label="Khyber Pakhtunkhwa (Sarhad)">
-                    <option value="Peshawar">Peshawar</option>
-                    <option value="Mardan">Mardan</option>
-                    <option value="Abbottabad">Abbottabad</option>
-                    <option value="Swat">Swat / Mingora</option>
-                    <option value="Kohat">Kohat</option>
-                    <option value="Dera Ismail Khan">Dera Ismail Khan</option>
-                    <option value="Haripur">Haripur</option>
-                    <option value="Bannu">Bannu</option>
-                    <option value="Nowshera">Nowshera</option>
-                    <option value="Charsadda">Charsadda</option>
-                    <option value="Mansehra">Mansehra</option>
-                    <option value="Swabi">Swabi</option>
-                    <option value="Malakand">Malakand</option>
-                    <option value="Chitral">Chitral</option>
-                  </optgroup>
-                  <optgroup label="Balochistan">
-                    <option value="Quetta">Quetta</option>
-                    <option value="Gwadar">Gwadar</option>
-                    <option value="Turbat">Turbat</option>
-                    <option value="Khuzdar">Khuzdar</option>
-                    <option value="Sibi">Sibi</option>
-                    <option value="Hub">Hub</option>
-                    <option value="Chaman">Chaman</option>
-                    <option value="Zhob">Zhob</option>
-                    <option value="Loralai">Loralai</option>
-                    <option value="Dera Murad Jamali">Dera Murad Jamali</option>
-                    <option value="Kalat">Kalat</option>
-                  </optgroup>
-                  <optgroup label="Gilgit-Baltistan">
-                    <option value="Gilgit">Gilgit</option>
-                    <option value="Skardu">Skardu</option>
-                    <option value="Hunza">Hunza</option>
-                    <option value="Diamer">Diamer</option>
-                    <option value="Ghizer">Ghizer</option>
-                    <option value="Astore">Astore</option>
-                  </optgroup>
-                  <optgroup label="Azad Jammu & Kashmir (AJK)">
-                    <option value="Muzaffarabad">Muzaffarabad</option>
-                    <option value="Mirpur AJK">Mirpur (AJK)</option>
-                    <option value="Rawalakot">Rawalakot</option>
-                    <option value="Kotli">Kotli</option>
-                    <option value="Bhimber">Bhimber</option>
-                    <option value="Bagh">Bagh</option>
-                  </optgroup>
-                  <optgroup label="Other Locations">
-                    <option value="Other City">Other Nationwide City</option>
-                  </optgroup>
-                </select>
+                  className="w-full px-3 py-1.5 sm:py-2 rounded-lg border border-cream-300 focus:border-botanical-500 focus:ring-1.5 focus:ring-botanical-200 text-xs sm:text-sm bg-cream-50/50 outline-none transition-all placeholder:text-stone-400 shadow-2xs"
+                />
               </div>
 
               {/* Payment Method Selector */}
