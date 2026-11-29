@@ -72,7 +72,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 }) => {
   const [activeStatusTab, setActiveStatusTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | 'month'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | 'month' | 'custom'>('all');
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
@@ -334,7 +336,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
       // Date filter
       if (dateFilter !== 'all') {
-        const orderDate = new Date(order.date.replace(' ', 'T'));
+        const orderDateStr = order.date.includes('T') ? order.date : order.date.replace(' ', 'T');
+        const orderDate = new Date(orderDateStr);
         const now = new Date();
         if (dateFilter === 'today') {
           if (orderDate.toDateString() !== now.toDateString()) return false;
@@ -343,6 +346,15 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           if (diffDays > 7) return false;
         } else if (dateFilter === 'month') {
           if (orderDate.getMonth() !== now.getMonth() || orderDate.getFullYear() !== now.getFullYear()) return false;
+        } else if (dateFilter === 'custom') {
+          if (customFromDate) {
+            const from = new Date(`${customFromDate}T00:00:00`);
+            if (orderDate < from) return false;
+          }
+          if (customToDate) {
+            const to = new Date(`${customToDate}T23:59:59.999`);
+            if (orderDate > to) return false;
+          }
         }
       }
 
@@ -362,7 +374,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       const timeB = new Date(b.date.replace(' ', 'T')).getTime();
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-  }, [orders, activeStatusTab, paymentFilter, dateFilter, searchQuery, sortOrder]);
+  }, [orders, activeStatusTab, paymentFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
 
   // Bulk Selection Handlers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -488,137 +500,137 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       </div>
 
       {/* Summary Stat Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-9 gap-2">
         <div
           onClick={() => setActiveStatusTab('all')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'all'
-              ? 'bg-[#748C48]/10 border-[#748C48] shadow-xs'
+              ? 'bg-[#748C48]/10 border-[#748C48] shadow-xs ring-1 ring-[#748C48]'
               : 'bg-white border-zinc-200 hover:border-zinc-300 shadow-2xs'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Total Orders</div>
-          <div className="text-2xl font-bold text-zinc-900 mt-1">{statusCounts.all}</div>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 truncate">Total Orders</div>
+          <div className="text-lg sm:text-xl font-bold text-zinc-900 mt-0.5">{statusCounts.all}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('pending')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'pending'
               ? 'bg-amber-100/70 border-amber-400 shadow-xs ring-1 ring-amber-400'
               : 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1.5">
-            <Clock className="w-3.5 h-3.5 text-amber-600" />
-            <span>Pending</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1 truncate">
+            <Clock className="w-3 h-3 text-amber-600 shrink-0" />
+            <span className="truncate">Pending</span>
           </div>
-          <div className="text-2xl font-bold text-amber-900 mt-1">{statusCounts.pending}</div>
+          <div className="text-lg sm:text-xl font-bold text-amber-900 mt-0.5">{statusCounts.pending}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('approved')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'approved'
               ? 'bg-blue-100/70 border-blue-400 shadow-xs ring-1 ring-blue-400'
               : 'bg-blue-50/50 border-blue-200 hover:border-blue-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-blue-800 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-blue-600" />
-            <span>Approved</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-800 flex items-center gap-1 truncate">
+            <CheckCircle2 className="w-3 h-3 text-blue-600 shrink-0" />
+            <span className="truncate">Approved</span>
           </div>
-          <div className="text-2xl font-bold text-blue-900 mt-1">{statusCounts.approved}</div>
+          <div className="text-lg sm:text-xl font-bold text-blue-900 mt-0.5">{statusCounts.approved}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('processing')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'processing'
               ? 'bg-indigo-100/70 border-indigo-400 shadow-xs ring-1 ring-indigo-400'
               : 'bg-indigo-50/50 border-indigo-200 hover:border-indigo-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-800 flex items-center gap-1.5">
-            <PackageOpen className="w-3.5 h-3.5 text-indigo-600" />
-            <span>Processing</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 flex items-center gap-1 truncate">
+            <PackageOpen className="w-3 h-3 text-indigo-600 shrink-0" />
+            <span className="truncate">Processing</span>
           </div>
-          <div className="text-2xl font-bold text-indigo-900 mt-1">{statusCounts.processing}</div>
+          <div className="text-lg sm:text-xl font-bold text-indigo-900 mt-0.5">{statusCounts.processing}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('ready_for_dispatch')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'ready_for_dispatch'
               ? 'bg-cyan-100/70 border-cyan-400 shadow-xs ring-1 ring-cyan-400'
               : 'bg-cyan-50/50 border-cyan-200 hover:border-cyan-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-800 flex items-center gap-1.5">
-            <PackageCheck className="w-3.5 h-3.5 text-cyan-600" />
-            <span>Ready Dispatch</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-cyan-800 flex items-center gap-1 truncate">
+            <PackageCheck className="w-3 h-3 text-cyan-600 shrink-0" />
+            <span className="truncate">Ready Dispatch</span>
           </div>
-          <div className="text-2xl font-bold text-cyan-900 mt-1">{statusCounts.ready_for_dispatch}</div>
+          <div className="text-lg sm:text-xl font-bold text-cyan-900 mt-0.5">{statusCounts.ready_for_dispatch}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('dispatched')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'dispatched'
               ? 'bg-teal-100/70 border-teal-400 shadow-xs ring-1 ring-teal-400'
               : 'bg-teal-50/50 border-teal-200 hover:border-teal-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-800 flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5 text-teal-600" />
-            <span>Dispatched</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-800 flex items-center gap-1 truncate">
+            <Truck className="w-3 h-3 text-teal-600 shrink-0" />
+            <span className="truncate">Dispatched</span>
           </div>
-          <div className="text-2xl font-bold text-teal-900 mt-1">{statusCounts.dispatched}</div>
+          <div className="text-lg sm:text-xl font-bold text-teal-900 mt-0.5">{statusCounts.dispatched}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('delivered')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'delivered'
               ? 'bg-emerald-100/70 border-emerald-400 shadow-xs ring-1 ring-emerald-400'
               : 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Delivered</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800 flex items-center gap-1 truncate">
+            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+            <span className="truncate">Delivered</span>
           </div>
-          <div className="text-2xl font-bold text-emerald-900 mt-1">{statusCounts.delivered}</div>
+          <div className="text-lg sm:text-xl font-bold text-emerald-900 mt-0.5">{statusCounts.delivered}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('cancelled')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'cancelled'
               ? 'bg-red-100/70 border-red-400 shadow-xs ring-1 ring-red-400'
               : 'bg-red-50/50 border-red-200 hover:border-red-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-red-800 flex items-center gap-1.5">
-            <XCircle className="w-3.5 h-3.5 text-red-600" />
-            <span>Cancelled</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-red-800 flex items-center gap-1 truncate">
+            <XCircle className="w-3 h-3 text-red-600 shrink-0" />
+            <span className="truncate">Cancelled</span>
           </div>
-          <div className="text-2xl font-bold text-red-900 mt-1">{statusCounts.cancelled}</div>
+          <div className="text-lg sm:text-xl font-bold text-red-900 mt-0.5">{statusCounts.cancelled}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('returned')}
-          className={`p-3.5 rounded-2xl border transition cursor-pointer ${
+          className={`px-2.5 py-2 rounded-xl border transition cursor-pointer flex flex-col justify-between ${
             activeStatusTab === 'returned'
               ? 'bg-rose-100/70 border-rose-400 shadow-xs ring-1 ring-rose-400'
               : 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
           }`}
         >
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-rose-800 flex items-center gap-1.5">
-            <RefreshCw className="w-3.5 h-3.5 text-rose-600" />
-            <span>Returned / RTO</span>
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-800 flex items-center gap-1 truncate">
+            <RefreshCw className="w-3 h-3 text-rose-600 shrink-0" />
+            <span className="truncate">Returned / RTO</span>
           </div>
-          <div className="text-2xl font-bold text-rose-900 mt-1">{statusCounts.returned}</div>
+          <div className="text-lg sm:text-xl font-bold text-rose-900 mt-0.5">{statusCounts.returned}</div>
         </div>
       </div>
 
@@ -675,20 +687,56 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-            {/* Date Preset */}
-            <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1.5 text-xs text-zinc-700">
-              <Calendar className="w-3.5 h-3.5 text-zinc-500" />
-              <select
-                value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value as any)}
-                className="bg-transparent text-xs text-zinc-800 outline-none cursor-pointer"
-              >
-                <option value="all">All Dates</option>
-                <option value="today">Today</option>
-                <option value="7days">Last 7 Days</option>
-                <option value="month">This Month</option>
-              </select>
+          <div className="flex items-center gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 flex-wrap">
+            {/* Date Preset & Custom Range */}
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1 bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1.5 text-xs text-zinc-700">
+                <Calendar className="w-3.5 h-3.5 text-zinc-500" />
+                <select
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value as any)}
+                  className="bg-transparent text-xs text-zinc-800 outline-none cursor-pointer font-medium"
+                >
+                  <option value="all">All Dates</option>
+                  <option value="today">Today</option>
+                  <option value="7days">Last 7 Days</option>
+                  <option value="month">This Month</option>
+                  <option value="custom">Custom Range (کیلنڈر)</option>
+                </select>
+              </div>
+
+              {/* Custom Date Range Pickers (From / To) */}
+              {dateFilter === 'custom' && (
+                <div className="flex items-center gap-1.5 bg-zinc-50 border border-zinc-300 rounded-xl px-2.5 py-1 text-xs text-zinc-700 shadow-2xs">
+                  <span className="text-[11px] font-semibold text-zinc-600">From:</span>
+                  <input
+                    type="date"
+                    value={customFromDate}
+                    onChange={(e) => setCustomFromDate(e.target.value)}
+                    className="bg-white border border-zinc-200 rounded-lg px-2 py-0.5 text-xs text-zinc-800 outline-none focus:border-[#748C48] cursor-pointer"
+                  />
+                  <span className="text-[11px] font-semibold text-zinc-600">To:</span>
+                  <input
+                    type="date"
+                    value={customToDate}
+                    onChange={(e) => setCustomToDate(e.target.value)}
+                    className="bg-white border border-zinc-200 rounded-lg px-2 py-0.5 text-xs text-zinc-800 outline-none focus:border-[#748C48] cursor-pointer"
+                  />
+                  {(customFromDate || customToDate) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCustomFromDate('');
+                        setCustomToDate('');
+                      }}
+                      className="text-[10px] font-bold text-red-600 hover:text-red-700 px-1 py-0.5 rounded hover:bg-red-50 transition cursor-pointer"
+                      title="Clear custom dates"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Payment Filter */}
