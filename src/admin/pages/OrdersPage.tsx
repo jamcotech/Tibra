@@ -642,137 +642,137 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       </div>
 
       {/* Summary Stat Cards */}
-      <div className="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-9 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-1.5">
         <div
           onClick={() => setActiveStatusTab('all')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'all'
               ? 'bg-[#748C48]/10 border-[#748C48] shadow-xs ring-1 ring-[#748C48]'
               : 'bg-white border-zinc-200 hover:border-zinc-300 shadow-2xs'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 leading-tight">Total Orders</div>
-          <div className="text-lg font-bold text-zinc-900">{statusCounts.all}</div>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-zinc-500 leading-tight truncate">Total Orders</div>
+          <div className="text-base font-bold text-zinc-900 leading-tight">{statusCounts.all}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('pending')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'pending'
               ? 'bg-amber-100/70 border-amber-400 shadow-xs ring-1 ring-amber-400'
               : 'bg-amber-50/50 border-amber-200 hover:border-amber-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1 leading-tight">
-            <Clock className="w-3 h-3 text-amber-600 shrink-0" />
-            <span>Pending</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1 leading-tight truncate">
+            <Clock className="w-2.5 h-2.5 text-amber-600 shrink-0" />
+            <span className="truncate">Pending</span>
           </div>
-          <div className="text-lg font-bold text-amber-900">{statusCounts.pending}</div>
+          <div className="text-base font-bold text-amber-900 leading-tight">{statusCounts.pending}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('approved')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'approved'
               ? 'bg-blue-100/70 border-blue-400 shadow-xs ring-1 ring-blue-400'
               : 'bg-blue-50/50 border-blue-200 hover:border-blue-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-800 flex items-center gap-1 leading-tight">
-            <CheckCircle2 className="w-3 h-3 text-blue-600 shrink-0" />
-            <span>Approved</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-blue-800 flex items-center gap-1 leading-tight truncate">
+            <CheckCircle2 className="w-2.5 h-2.5 text-blue-600 shrink-0" />
+            <span className="truncate">Approved</span>
           </div>
-          <div className="text-lg font-bold text-blue-900">{statusCounts.approved}</div>
+          <div className="text-base font-bold text-blue-900 leading-tight">{statusCounts.approved}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('processing')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'processing'
               ? 'bg-indigo-100/70 border-indigo-400 shadow-xs ring-1 ring-indigo-400'
               : 'bg-indigo-50/50 border-indigo-200 hover:border-indigo-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 flex items-center gap-1 leading-tight">
-            <PackageOpen className="w-3 h-3 text-indigo-600 shrink-0" />
-            <span>Processing</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-indigo-800 flex items-center gap-1 leading-tight truncate">
+            <PackageOpen className="w-2.5 h-2.5 text-indigo-600 shrink-0" />
+            <span className="truncate">Processing</span>
           </div>
-          <div className="text-lg font-bold text-indigo-900">{statusCounts.processing}</div>
+          <div className="text-base font-bold text-indigo-900 leading-tight">{statusCounts.processing}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('ready_for_dispatch')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'ready_for_dispatch'
               ? 'bg-cyan-100/70 border-cyan-400 shadow-xs ring-1 ring-cyan-400'
               : 'bg-cyan-50/50 border-cyan-200 hover:border-cyan-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-cyan-800 flex items-center gap-1 leading-tight">
-            <PackageCheck className="w-3 h-3 text-cyan-600 shrink-0" />
-            <span>Ready Dispatch</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-cyan-800 flex items-center gap-1 leading-tight truncate">
+            <PackageCheck className="w-2.5 h-2.5 text-cyan-600 shrink-0" />
+            <span className="truncate">Ready Dispatch</span>
           </div>
-          <div className="text-lg font-bold text-cyan-900">{statusCounts.ready_for_dispatch}</div>
+          <div className="text-base font-bold text-cyan-900 leading-tight">{statusCounts.ready_for_dispatch}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('dispatched')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'dispatched'
               ? 'bg-teal-100/70 border-teal-400 shadow-xs ring-1 ring-teal-400'
               : 'bg-teal-50/50 border-teal-200 hover:border-teal-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-800 flex items-center gap-1 leading-tight">
-            <Truck className="w-3 h-3 text-teal-600 shrink-0" />
-            <span>Dispatched</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-teal-800 flex items-center gap-1 leading-tight truncate">
+            <Truck className="w-2.5 h-2.5 text-teal-600 shrink-0" />
+            <span className="truncate">Dispatched</span>
           </div>
-          <div className="text-lg font-bold text-teal-900">{statusCounts.dispatched}</div>
+          <div className="text-base font-bold text-teal-900 leading-tight">{statusCounts.dispatched}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('delivered')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'delivered'
               ? 'bg-emerald-100/70 border-emerald-400 shadow-xs ring-1 ring-emerald-400'
               : 'bg-emerald-50/50 border-emerald-200 hover:border-emerald-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800 flex items-center gap-1 leading-tight">
-            <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-            <span>Delivered</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-emerald-800 flex items-center gap-1 leading-tight truncate">
+            <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600 shrink-0" />
+            <span className="truncate">Delivered</span>
           </div>
-          <div className="text-lg font-bold text-emerald-900">{statusCounts.delivered}</div>
+          <div className="text-base font-bold text-emerald-900 leading-tight">{statusCounts.delivered}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('cancelled')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'cancelled'
               ? 'bg-red-100/70 border-red-400 shadow-xs ring-1 ring-red-400'
               : 'bg-red-50/50 border-red-200 hover:border-red-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-red-800 flex items-center gap-1 leading-tight">
-            <XCircle className="w-3 h-3 text-red-600 shrink-0" />
-            <span>Cancelled</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-red-800 flex items-center gap-1 leading-tight truncate">
+            <XCircle className="w-2.5 h-2.5 text-red-600 shrink-0" />
+            <span className="truncate">Cancelled</span>
           </div>
-          <div className="text-lg font-bold text-red-900">{statusCounts.cancelled}</div>
+          <div className="text-base font-bold text-red-900 leading-tight">{statusCounts.cancelled}</div>
         </div>
 
         <div
           onClick={() => setActiveStatusTab('returned')}
-          className={`px-2.5 py-1.5 rounded-xl border transition cursor-pointer flex flex-col justify-between min-h-[58px] ${
+          className={`px-2 py-1.5 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[46px] ${
             activeStatusTab === 'returned'
               ? 'bg-rose-100/70 border-rose-400 shadow-xs ring-1 ring-rose-400'
               : 'bg-rose-50/50 border-rose-200 hover:border-rose-300'
           }`}
         >
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-rose-800 flex items-center gap-1 leading-tight">
-            <RefreshCw className="w-3 h-3 text-rose-600 shrink-0" />
-            <span>Returned / RTO</span>
+          <div className="text-[9px] font-semibold uppercase tracking-wider text-rose-800 flex items-center gap-1 leading-tight truncate">
+            <RefreshCw className="w-2.5 h-2.5 text-rose-600 shrink-0" />
+            <span className="truncate">Returned / RTO</span>
           </div>
-          <div className="text-lg font-bold text-rose-900">{statusCounts.returned}</div>
+          <div className="text-base font-bold text-rose-900 leading-tight">{statusCounts.returned}</div>
         </div>
       </div>
 
