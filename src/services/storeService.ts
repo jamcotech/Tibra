@@ -784,6 +784,271 @@ export const storeService = {
     return newOrder;
   },
 
+  /**
+   * Verified central order creation:
+   * Awaits confirmation from /api/orders before returning success.
+   * If the central server fails or is unreachable, does NOT report success to the user.
+   */
+  async createOrderConfirmed(orderData: Omit<Order, 'id' | 'orderNumber' | 'date'> & { trackingAccessToken?: string; status?: OrderStatus }): Promise<{ success: boolean; order?: Order; error?: string }> {
+    const orders = this.getOrders();
+
+    // Idempotency check: if an order with the same client idempotency key was already created, return it
+    if (orderData.idempotencyKey) {
+      const existing = orders.find(o => o.idempotencyKey === orderData.idempotencyKey);
+      if (existing) {
+        return { success: true, order: existing };
+      }
+    }
+    const orderNumber = `TN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const now = new Date();
+    const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const trackingAccessToken = orderData.trackingAccessToken || `tn_trk_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
+
+    const pricing = this.getPricingConfig();
+    const status: OrderStatus = orderData.status || 'pending';
+
+    const items = orderData.items.map(item => {
+      const canonical = this.getProductById(item.productId);
+      const sku = item.sku || canonical?.sku || (item.productId.includes('bundle') ? 'TN-PRO-060-DUO' : 'TN-PRO-030');
+      const originalUnitPrice = item.originalUnitPrice || canonical?.originalPrice || (item.price > 1500 ? 1990 : 1990);
+      return {
+        ...item,
+        sku,
+        originalUnitPrice,
+        subtotal: item.subtotal !== undefined ? item.subtotal : item.price * item.quantity,
+      };
+    });
+
+    const totalBottles = orderData.items.reduce((sum, item) => {
+      if (item.productId.includes('family')) return sum + item.quantity * 3;
+      if (item.productId.includes('bundle') || item.productId.includes('combo')) return sum + item.quantity * 2;
+      return sum + item.quantity;
+    }, 0);
+
+    const subtotal = orderData.subtotal !== undefined
+      ? orderData.subtotal
+      : items.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+    const shippingFee = orderData.shippingFee !== undefined ? orderData.shippingFee : 0;
+    const discount = orderData.discount !== undefined ? orderData.discount : 0;
+    const tax = orderData.tax !== undefined ? orderData.tax : 0;
+    const total = orderData.total !== undefined ? orderData.total : Math.max(0, subtotal - discount + shippingFee + tax);
+    const paymentStatus = orderData.paymentStatus || 'pending';
+    const amountPaid = paymentStatus === 'paid' ? total : (orderData.amountPaid ?? 0);
+    const outstandingBalance = Math.max(0, total - amountPaid);
+    const codCollection = (orderData.paymentMethod === 'COD' || !orderData.paymentMethod)
+      ? (paymentStatus === 'paid' ? 0 : outstandingBalance)
+      : 0;
+
+    const primaryItem = items[0];
+    const isCombo = items.some(i => i.productId.includes('bundle') || i.productId.includes('combo')) || totalBottles === 2;
+    const isFamily = items.some(i => i.productId.includes('family')) || totalBottles >= 3;
+    const activePkg = isFamily ? pricing.threeBottleFamily : (isCombo ? pricing.twoBottleCombo : pricing.singleBottle);
+    const packageType: 'single' | 'combo' | 'family' | 'custom' = isFamily ? 'family' : (isCombo ? 'combo' : 'single');
+    const isDeliveryIncluded = shippingFee === 0;
+
+    const pricingSnapshot: OrderPricingSnapshot = orderData.pricingSnapshot || {
+      packageId: activePkg.id,
+      packageName: activePkg.name,
+      bottleQuantity: totalBottles,
+      unitPrice: primaryItem ? primaryItem.price : subtotal,
+      packagePrice: activePkg.packagePrice || activePkg.unitPrice,
+      subtotal,
+      deliveryCharges: shippingFee,
+      isDeliveryIncluded,
+      freeDelivery: isDeliveryIncluded,
+      deliveryFee: shippingFee,
+      discount,
+      tax,
+      grandTotal: total,
+      amountPaid,
+      outstandingBalance,
+      codCollection,
+      packageType,
+      calculatedAt: now.toISOString(),
+    };
+
+    const initialHistory: OrderStatusHistoryEntry[] = orderData.statusHistory && orderData.statusHistory.length > 0
+      ? orderData.statusHistory
+      : [
+          {
+            id: `hist-${Date.now()}-1`,
+            status,
+            timestamp: now.toISOString(),
+            note: 'Order placed by customer via website checkout',
+            updatedBy: 'Customer / System',
+          },
+        ];
+
+    const marketingAttribution = orderData.marketingAttribution || (typeof window !== 'undefined' ? attributionService.getOrderAttribution() : undefined);
+
+    const candidateOrder: Order = {
+      ...orderData,
+      id: `ord-${Date.now()}`,
+      orderNumber,
+      date: dateFormatted,
+      status,
+      items,
+      subtotal,
+      shippingFee,
+      discount,
+      tax,
+      total,
+      amountPaid,
+      outstandingBalance,
+      codCollection,
+      statusHistory: initialHistory,
+      pricingSnapshot,
+      trackingAccessToken,
+      marketingAttribution,
+      selfReportedSource: orderData.selfReportedSource,
+      whatsappConfirmationStatus: orderData.whatsappConfirmationStatus || (orderData.whatsappConsent !== false ? 'pending_confirmation' : 'not_sent'),
+      whatsappDeliveryStatus: orderData.whatsappDeliveryStatus || (orderData.whatsappConsent !== false ? 'queued' : undefined),
+      whatsappSentAt: orderData.whatsappSentAt,
+      whatsappCustomerResponse: orderData.whatsappCustomerResponse || 'none',
+      whatsappResponseReceivedAt: orderData.whatsappResponseReceivedAt,
+      whatsappMessageId: orderData.whatsappMessageId,
+      whatsappLastError: orderData.whatsappLastError,
+      whatsappConsent: orderData.whatsappConsent !== false,
+      whatsappConsentTimestamp: orderData.whatsappConsentTimestamp || now.toISOString(),
+      whatsappConsentWording: orderData.whatsappConsentWording || 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+      whatsappConfirmationToken: orderData.whatsappConfirmationToken,
+      dispatchBlocked: orderData.dispatchBlocked || false,
+      dispatchBlockReason: orderData.dispatchBlockReason,
+      paymentReference: orderData.paymentReference || '',
+    };
+
+    // Commit to persistent central server FIRST
+    if (typeof window !== 'undefined' && typeof fetch === 'function') {
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(candidateOrder)
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          const errMsg = data?.error || `Server returned HTTP ${res.status}. Order could not be committed.`;
+          return { success: false, error: errMsg };
+        }
+
+        const serverOrder: Order = {
+          ...candidateOrder,
+          ...(data.order || {}),
+          serverSynced: true
+        };
+
+        // Cache locally only after confirmed server commit
+        const currentOrders = this.getOrders();
+        const existingIdx = currentOrders.findIndex(o => o.id === serverOrder.id || o.orderNumber === serverOrder.orderNumber);
+        if (existingIdx !== -1) {
+          currentOrders[existingIdx] = serverOrder;
+        } else {
+          currentOrders.unshift(serverOrder);
+        }
+        localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(currentOrders));
+
+        // Deduct inventory
+        orderData.items.forEach(item => {
+          this.deductStock(item.productId, item.quantity);
+        });
+
+        window.dispatchEvent(new Event('tibra_orders_updated'));
+        window.dispatchEvent(new Event('purefix_orders_updated'));
+        return { success: true, order: serverOrder };
+      } catch (networkErr: any) {
+        console.error('[storeService] Network error during order creation:', networkErr);
+        return {
+          success: false,
+          error: 'Could not connect to central order database. Please check your internet connection and try again.'
+        };
+      }
+    }
+
+    return { success: false, error: 'Environment does not support central order submission' };
+  },
+
+  async verifyBankTransferPayment(orderId: string, paymentReference: string, amountReceived: number, adminUser = 'Administrator'): Promise<{ success: boolean; order?: Order; error?: string }> {
+    try {
+      const orders = this.getOrders();
+      const target = orders.find(o => o.id === orderId);
+      if (!target) return { success: false, error: 'Order not found in local store' };
+
+      const res = await fetch('/api/orders', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: orderId,
+          paymentStatus: 'paid',
+          paymentReference,
+          amountPaid: amountReceived,
+          adminUser
+        })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.order) {
+        const idx = orders.findIndex(o => o.id === orderId);
+        if (idx !== -1) {
+          orders[idx] = { ...orders[idx], ...data.order, serverSynced: true };
+          localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+          window.dispatchEvent(new Event('tibra_orders_updated'));
+        }
+        return { success: true, order: data.order };
+      }
+      return { success: false, error: data?.error || 'Failed to update payment on server' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error verifying payment' };
+    }
+  },
+
+  async syncUnsyncedOrdersToServer(): Promise<{ recoveredCount: number; errors: string[] }> {
+    const orders = this.getOrders();
+    const unsynced = orders.filter(o => !o.serverSynced && !o.id.startsWith('ord-100'));
+    let recoveredCount = 0;
+    const errors: string[] = [];
+
+    for (const ord of unsynced) {
+      try {
+        const res = await fetch('/api/orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...ord,
+            recoveredFromLocalStorage: true
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+          ord.serverSynced = true;
+          recoveredCount++;
+        } else {
+          errors.push(`Order ${ord.orderNumber}: ${data?.error || 'Sync failed'}`);
+        }
+      } catch (e: any) {
+        errors.push(`Order ${ord.orderNumber}: ${e.message}`);
+      }
+    }
+
+    if (recoveredCount > 0) {
+      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+      window.dispatchEvent(new Event('tibra_orders_updated'));
+    }
+
+    return { recoveredCount, errors };
+  },
+
+  syncStatusMeta: {
+    isConnected: true,
+    lastSyncTime: null as string | null,
+    lastError: null as string | null,
+    count: 0
+  },
+
+  getSyncStatus() {
+    return { ...this.syncStatusMeta };
+  },
+
   async syncOrdersFromApi(): Promise<Order[]> {
     if (typeof window === 'undefined' || typeof fetch !== 'function') {
       return this.getOrders();
@@ -795,7 +1060,7 @@ export const storeService = {
         if (data.success && Array.isArray(data.orders)) {
           const current = this.getOrders();
           const mergedMap = new Map<string, Order>();
-          data.orders.forEach((o: Order) => mergedMap.set(o.id || o.orderNumber, o));
+          data.orders.forEach((o: Order) => mergedMap.set(o.id || o.orderNumber, { ...o, serverSynced: true }));
           current.forEach(o => {
             if (!mergedMap.has(o.id) && !mergedMap.has(o.orderNumber)) {
               mergedMap.set(o.id, o);
@@ -803,12 +1068,33 @@ export const storeService = {
           });
           const merged = Array.from(mergedMap.values());
           localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(merged));
+          this.syncStatusMeta = {
+            isConnected: true,
+            lastSyncTime: new Date().toLocaleTimeString('en-US', { hour12: false }) + ' PKT',
+            lastError: null,
+            count: merged.length
+          };
           window.dispatchEvent(new Event('tibra_orders_updated'));
+          window.dispatchEvent(new Event('tibra_sync_updated'));
           return merged;
         }
       }
-    } catch (err) {
+      this.syncStatusMeta = {
+        isConnected: false,
+        lastSyncTime: this.syncStatusMeta.lastSyncTime,
+        lastError: `Server responded with HTTP ${res.status}`,
+        count: this.getOrders().length
+      };
+      window.dispatchEvent(new Event('tibra_sync_updated'));
+    } catch (err: any) {
       console.warn('[storeService] Error syncing orders from API:', err);
+      this.syncStatusMeta = {
+        isConnected: false,
+        lastSyncTime: this.syncStatusMeta.lastSyncTime,
+        lastError: err?.message || 'Network connection failed',
+        count: this.getOrders().length
+      };
+      window.dispatchEvent(new Event('tibra_sync_updated'));
     }
     return this.getOrders();
   },

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle, AlertCircle } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { storeService, calculateItemPrice, calculateCartTotal } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
@@ -83,6 +83,8 @@ export const CheckoutPage: React.FC = () => {
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [retryAttempts, setRetryAttempts] = useState(0);
   const [whatsappConsent, setWhatsappConsent] = useState(true);
 
   const cartSummary = calculateCartTotal(cart);
@@ -114,6 +116,7 @@ export const CheckoutPage: React.FC = () => {
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
+    if (submitError) setSubmitError(null);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -121,16 +124,17 @@ export const CheckoutPage: React.FC = () => {
     if (cart.length === 0) return;
 
     setIsSubmitting(true);
+    setSubmitError(null);
 
     try {
-      const order = storeService.createOrder({
+      const res = await storeService.createOrderConfirmed({
         customerName: formData.name,
         customerPhone: formData.phone,
         customerEmail: formData.email,
         shippingAddress: formData.address,
         city: formData.city,
         paymentMethod: formData.paymentMethod,
-        paymentStatus: formData.paymentMethod === 'Direct Transfer' ? 'pending' : 'pending',
+        paymentStatus: 'pending',
         items: cart.map(item => {
           const calc = calculateItemPrice(item.product, item.quantity);
           return {
@@ -155,6 +159,13 @@ export const CheckoutPage: React.FC = () => {
         whatsappConfirmationStatus: whatsappConsent ? 'pending_confirmation' : 'not_sent'
       });
 
+      if (!res.success || !res.order) {
+        setSubmitError(res.error || 'Server could not record order. Please tap Retry.');
+        setRetryAttempts(c => c + 1);
+        return;
+      }
+
+      const order = res.order;
       setLastCreatedOrder(order);
       clearCart();
 
@@ -195,9 +206,10 @@ export const CheckoutPage: React.FC = () => {
       }
 
       setCurrentView('order-success');
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert('Could not process order. Please try again.');
+      setSubmitError(err?.message || 'Could not connect to central order database. Please tap Retry.');
+      setRetryAttempts(c => c + 1);
     } finally {
       setIsSubmitting(false);
     }
@@ -566,6 +578,33 @@ export const CheckoutPage: React.FC = () => {
                   </div>
                 </label>
               </div>
+
+              {/* Server Failure / Retry Banner */}
+              {submitError && (
+                <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="flex-1 text-xs">
+                      <p className="font-bold text-rose-950">Order Verification Failed</p>
+                      <p className="text-[11px] text-rose-800 mt-0.5 leading-snug">{submitError}</p>
+                      <p className="text-[10px] text-zinc-500 mt-1">
+                        Your cart and entered details have been preserved. Tap Retry to submit again without re-typing.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleSubmit}
+                      disabled={isSubmitting}
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors disabled:opacity-50"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isSubmitting ? 'animate-spin' : ''}`} />
+                      <span>{isSubmitting ? 'Retrying...' : `Retry Order (Attempt ${retryAttempts + 1})`}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* Submit CTA — Compact and Refined */}
               <div className="flex justify-center pt-1">

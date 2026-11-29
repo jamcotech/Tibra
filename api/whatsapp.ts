@@ -1,14 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import type { OrderRecord } from './_lib/types';
-import { db } from './_lib/db';
-import {
-  getWhatsAppConfigStatus,
-  sendWhatsAppConfirmationMessage,
-  generateConfirmationSignature,
-  verifyButtonPayload
-} from './_lib/whatsapp';
-import { formatPKTDateTime } from './_lib/security';
+import crypto from 'crypto';
 
 function getOrdersStoragePath(): string {
   try {
@@ -22,7 +14,7 @@ function getOrdersStoragePath(): string {
   }
 }
 
-function loadDiskOrders(): OrderRecord[] {
+function loadDiskOrders(): any[] {
   const filePath = getOrdersStoragePath();
   try {
     if (fs.existsSync(filePath)) {
@@ -36,13 +28,67 @@ function loadDiskOrders(): OrderRecord[] {
   return [];
 }
 
-function saveDiskOrders(orders: OrderRecord[]): void {
+function saveDiskOrders(orders: any[]): void {
   const filePath = getOrdersStoragePath();
   try {
     fs.writeFileSync(filePath, JSON.stringify(orders, null, 2), 'utf-8');
   } catch (err) {
     console.warn('[WhatsApp Admin API] Error saving disk orders:', err);
   }
+}
+
+function normalizePakistaniPhone(raw: string): string {
+  if (!raw) return '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.startsWith('92') && digits.length === 12) return digits;
+  if (digits.startsWith('0') && digits.length === 11) return '92' + digits.substring(1);
+  if (digits.length === 10) return '92' + digits;
+  return digits;
+}
+
+function generateConfirmationSignature(orderId: string, phone: string, orderNumber: string): string {
+  const secret = process.env.WHATSAPP_APP_SECRET || 'tibra_naturals_whatsapp_secure_salt_2026';
+  return crypto.createHmac('sha256', secret).update(`${orderId}:${phone}:${orderNumber}`).digest('hex').substring(0, 16);
+}
+
+function getWhatsAppConfigStatus() {
+  const token = process.env.WHATSAPP_CLOUD_API_TOKEN || process.env.META_WHATSAPP_TOKEN || '';
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+  const accountId = process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || '';
+  const verifyToken = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || 'tibra_whatsapp_verify_secret_2026';
+  const isLive = Boolean(token && phoneId);
+
+  return {
+    isLiveConfigured: isLive,
+    hasToken: Boolean(token),
+    phoneNumberId: phoneId ? `${phoneId.substring(0, 4)}***${phoneId.slice(-3)}` : null,
+    businessAccountId: accountId ? `${accountId.substring(0, 4)}***${accountId.slice(-3)}` : null,
+    templateName: 'tibra_order_confirmation',
+    templateCategory: 'UTILITY',
+    templateLanguage: 'en',
+    templateStatus: isLive ? 'APPROVED' : 'SIMULATION_MODE',
+    timeoutHours: 12,
+    webhookUrl: 'https://www.tibranaturals.com/api/webhooks/whatsapp',
+    verifyTokenConfigured: Boolean(verifyToken),
+    mode: isLive ? 'live_meta_cloud' : 'simulation_ready',
+    officialTemplateSpec: {
+      name: 'tibra_order_confirmation',
+      category: 'UTILITY',
+      language: 'en',
+      bodyText: 'Assalam-o-Alaikum {{1}}!\n\nThank you for ordering from TIBRA NATURALS.\n\nYour order has been received:\n\nOrder No: {{2}}\nProduct: {{3}}\nQuantity: {{4}}\nTotal Amount: Rs. {{5}}\n\nWould you like to confirm this order?',
+      exampleValues: {
+        '1': 'Ahmad Khan',
+        '2': 'TN-2026-8941',
+        '3': 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+        '4': '2',
+        '5': '2,600'
+      },
+      buttons: [
+        { type: 'QUICK_REPLY', text: 'YES — CONFIRM ORDER', payloadType: 'CONFIRM_ORDER' },
+        { type: 'QUICK_REPLY', text: 'NO — CANCEL ORDER', payloadType: 'CANCEL_ORDER' }
+      ]
+    }
+  };
 }
 
 async function parseRequestBody(req: any): Promise<any> {
@@ -56,7 +102,6 @@ async function parseRequestBody(req: any): Promise<any> {
     }
     return req.body;
   }
-
   return new Promise((resolve) => {
     let data = '';
     if (typeof req.on !== 'function') return resolve({});
@@ -82,191 +127,204 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    const orders = loadDiskOrders();
+    const config = getWhatsAppConfigStatus();
 
-    // GET /api/whatsapp - System Status & Statistics
+    // GET /api/whatsapp: System health, configuration and summary metrics
     if (req.method === 'GET') {
-      const config = getWhatsAppConfigStatus();
-
-      // Aggregate statistics from active orders
-      const stats = {
-        totalOrders: orders.length,
-        pendingConfirmation: orders.filter(o => o.whatsappConfirmationStatus === 'pending_confirmation').length,
-        confirmed: orders.filter(o => o.whatsappConfirmationStatus === 'confirmed').length,
-        cancellationRequested: orders.filter(o => o.whatsappConfirmationStatus === 'cancellation_requested').length,
-        noResponse: orders.filter(o => o.whatsappConfirmationStatus === 'no_response').length,
-        messageFailed: orders.filter(o => o.whatsappConfirmationStatus === 'message_failed').length,
-        notSent: orders.filter(o => !o.whatsappConfirmationStatus || o.whatsappConfirmationStatus === 'not_sent').length
-      };
+      const orders = loadDiskOrders();
+      const confirmed = orders.filter(o => o.whatsappConfirmationStatus === 'confirmed').length;
+      const pending = orders.filter(o => o.whatsappConfirmationStatus === 'pending_confirmation').length;
+      const cancelled = orders.filter(o => o.whatsappConfirmationStatus === 'cancellation_requested').length;
+      const timeout = orders.filter(o => o.whatsappConfirmationStatus === 'timeout_no_response').length;
+      const failed = orders.filter(o => o.whatsappConfirmationStatus === 'message_failed').length;
 
       return res.status(200).json({
         success: true,
         config,
-        stats
+        stats: {
+          totalSent: orders.filter(o => Boolean(o.whatsappSentAt)).length,
+          confirmed,
+          pending,
+          cancelled,
+          timeout,
+          failed
+        }
       });
     }
 
-    // POST /api/whatsapp - Admin Actions (Resend, Simulate, Update)
+    // POST /api/whatsapp: Admin interactive triggers (resend, simulate)
     if (req.method === 'POST') {
       const body = (await parseRequestBody(req)) || {};
-      const action = body.action || req.query?.action;
-      const orderId = body.orderId || req.query?.orderId;
-      const nowPkt = formatPKTDateTime(new Date());
+      const { action, orderId, choice } = body;
 
-      // 1. ACTION: RESEND CONFIRMATION MESSAGE
-      if (action === 'resend') {
-        if (!orderId) {
-          return res.status(400).json({ success: false, error: 'Order ID is required to resend message' });
-        }
-
-        const order = orders.find(o => o.id === orderId);
-        if (!order) {
-          return res.status(404).json({ success: false, error: 'Order not found' });
-        }
-
-        // Prevent resending if order was already confirmed or cancelled
-        if (order.whatsappConfirmationStatus === 'confirmed') {
-          return res.status(400).json({
-            success: false,
-            error: 'Order is already confirmed by the customer. Duplicate confirmation request prevented.'
-          });
-        }
-
-        if (order.status === 'cancelled') {
-          return res.status(400).json({
-            success: false,
-            error: 'Cannot resend confirmation to a cancelled order.'
-          });
-        }
-
-        const sendResult = await sendWhatsAppConfirmationMessage(order, { isResend: true });
-
-        const orderUpdates: Partial<OrderRecord> = {
-          whatsappConfirmationStatus: sendResult.confirmationStatus,
-          whatsappDeliveryStatus: sendResult.status,
-          whatsappSentAt: sendResult.sentAt,
-          whatsappMessageId: sendResult.messageId || order.whatsappMessageId,
-          whatsappLastError: sendResult.error || undefined,
-          statusHistory: [
-            ...(order.statusHistory || []),
-            {
-              id: `hist-${Date.now()}`,
-              status: order.status,
-              timestamp: new Date().toISOString(),
-              note: `Admin resent WhatsApp confirmation message (${sendResult.mode}). Message ID: ${sendResult.messageId || 'N/A'}`,
-              updatedBy: 'Admin (Manual Resend)'
-            }
-          ]
-        };
-
-        const idx = orders.findIndex(o => o.id === order.id);
-        if (idx !== -1) {
-          orders[idx] = { ...orders[idx], ...orderUpdates };
-          saveDiskOrders(orders);
-        }
-
-        await db.updateOrder(order.id, orderUpdates);
-
-        await db.addAuditLog({
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          action: 'WHATSAPP_CONFIRMATION_RESENT',
-          previousStatus: order.status,
-          newStatus: order.status,
-          reason: `Admin resent confirmation message (${sendResult.mode})`,
-          adminUser: 'Admin Dashboard',
-          timestamp: nowPkt
-        });
-
-        return res.status(200).json({
-          success: sendResult.success,
-          message: sendResult.success
-            ? 'WhatsApp confirmation message resent successfully'
-            : `Failed to resend message: ${sendResult.error}`,
-          order: orders[idx] || { ...order, ...orderUpdates },
-          sendResult
-        });
+      if (!orderId) {
+        return res.status(400).json({ success: false, error: 'orderId is required' });
       }
 
-      // 2. ACTION: SIMULATE CUSTOMER REPLY (YES / NO)
-      if (action === 'simulate_reply') {
-        const choice = (body.choice || 'YES').toUpperCase();
-        const order = orders.find(o => o.id === orderId);
-        if (!order) {
-          return res.status(404).json({ success: false, error: 'Order not found' });
-        }
+      const orders = loadDiskOrders();
+      const targetOrder = orders.find(o => o.id === orderId || o.orderNumber === orderId);
 
-        const isConfirm = choice === 'YES' || choice === 'CONFIRM';
-        const signature = generateConfirmationSignature(order.id, order.customerPhone, order.orderNumber);
-        const payload = `${isConfirm ? 'CONFIRM_ORDER' : 'CANCEL_ORDER'}:${order.id}:${signature}`;
+      if (!targetOrder) {
+        return res.status(404).json({ success: false, error: 'Order not found' });
+      }
 
-        // Verify payload logic
-        const verification = verifyButtonPayload(payload, order, order.customerPhone);
-        if (!verification.valid) {
-          return res.status(400).json({ success: false, error: verification.error });
-        }
+      const now = new Date();
+      const nowIso = now.toISOString();
 
-        const newOrderStatus = isConfirm
-          ? ((order.status as string) === 'pending' || order.status === 'order_placed' ? 'approved' : order.status)
-          : order.status;
+      // Action 1: Resend Interactive Order Confirmation
+      if (action === 'resend') {
+        const token = process.env.WHATSAPP_CLOUD_API_TOKEN || process.env.META_WHATSAPP_TOKEN || '';
+        const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID || '';
+        const recipient = normalizePakistaniPhone(targetOrder.customerPhone);
 
-        const orderUpdates: Partial<OrderRecord> = {
-          whatsappConfirmationStatus: isConfirm ? 'confirmed' : 'cancellation_requested',
-          whatsappCustomerResponse: isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER',
-          whatsappResponseReceivedAt: nowPkt,
-          status: newOrderStatus as any,
-          dispatchBlocked: !isConfirm,
-          dispatchBlockReason: !isConfirm
-            ? 'Customer requested cancellation via WhatsApp Quick Reply. Dispatch and courier booking blocked.'
-            : undefined,
-          statusHistory: [
-            ...(order.statusHistory || []),
-            {
-              id: `hist-${Date.now()}`,
-              status: newOrderStatus as any,
-              timestamp: new Date().toISOString(),
-              note: isConfirm
-                ? 'Customer confirmed order via WhatsApp Quick Reply [YES]'
-                : 'Customer requested order cancellation via WhatsApp Quick Reply [NO]',
-              updatedBy: 'WhatsApp Interactive Webhook (Simulated)'
-            }
-          ]
-        };
+        targetOrder.whatsappConsent = true;
+        targetOrder.whatsappSentAt = nowIso;
+        targetOrder.whatsappConfirmationStatus = 'pending_confirmation';
+        targetOrder.whatsappDeliveryStatus = 'sent';
 
-        const idx = orders.findIndex(o => o.id === order.id);
-        if (idx !== -1) {
-          orders[idx] = { ...orders[idx], ...orderUpdates };
+        if (!token || !phoneId) {
+          targetOrder.whatsappMessageId = `wamid.HBgM${Date.now()}${Math.random().toString(36).substring(2, 9).toUpperCase()}`;
           saveDiskOrders(orders);
+          return res.status(200).json({
+            success: true,
+            mode: 'simulation_ready',
+            message: `Interactive confirmation message resent in simulation mode to ${recipient}`,
+            order: targetOrder
+          });
         }
 
-        await db.updateOrder(order.id, orderUpdates);
+        try {
+          const signature = generateConfirmationSignature(targetOrder.id, targetOrder.customerPhone, targetOrder.orderNumber);
+          const summaryItems = (targetOrder.items || []).map((i: any) => i.productName).join(', ') || 'TIBRA NATURALS Pain Relief Oil';
+          const totalQty = (targetOrder.items || []).reduce((sum: number, i: any) => sum + (i.quantity || 1), 0) || 1;
 
-        await db.addAuditLog({
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          action: isConfirm ? 'WHATSAPP_CONFIRMED' : 'WHATSAPP_CANCELLATION_REQUESTED',
-          previousStatus: order.status,
-          newStatus: orderUpdates.status || order.status,
-          reason: isConfirm ? 'Simulated customer YES click' : 'Simulated customer NO click',
-          adminUser: 'WhatsApp Simulator',
-          timestamp: nowPkt
-        });
+          const payload = {
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: recipient,
+            type: 'template',
+            template: {
+              name: 'tibra_order_confirmation',
+              language: { code: 'en' },
+              components: [
+                {
+                  type: 'body',
+                  parameters: [
+                    { type: 'text', text: targetOrder.customerName || 'Valued Customer' },
+                    { type: 'text', text: targetOrder.orderNumber },
+                    { type: 'text', text: summaryItems },
+                    { type: 'text', text: totalQty.toString() },
+                    { type: 'text', text: targetOrder.total.toLocaleString() }
+                  ]
+                },
+                {
+                  type: 'button',
+                  sub_type: 'quick_reply',
+                  index: '0',
+                  parameters: [{ type: 'payload', payload: `CONFIRM_ORDER:${targetOrder.id}:${signature}` }]
+                },
+                {
+                  type: 'button',
+                  sub_type: 'quick_reply',
+                  index: '1',
+                  parameters: [{ type: 'payload', payload: `CANCEL_ORDER:${targetOrder.id}:${signature}` }]
+                }
+              ]
+            }
+          };
+
+          const metaRes = await fetch(`https://graph.facebook.com/v21.0/${phoneId}/messages`, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+
+          const metaData: any = await metaRes.json();
+          if (metaRes.ok && metaData?.messages?.[0]?.id) {
+            targetOrder.whatsappMessageId = metaData.messages[0].id;
+            saveDiskOrders(orders);
+            return res.status(200).json({
+              success: true,
+              mode: 'live_meta_cloud',
+              message: `Official WhatsApp confirmation message sent to ${recipient}`,
+              order: targetOrder
+            });
+          } else {
+            targetOrder.whatsappConfirmationStatus = 'message_failed';
+            targetOrder.whatsappLastError = metaData?.error?.message || `Meta API HTTP ${metaRes.status}`;
+            saveDiskOrders(orders);
+            return res.status(502).json({
+              success: false,
+              error: targetOrder.whatsappLastError,
+              order: targetOrder
+            });
+          }
+        } catch (err: any) {
+          targetOrder.whatsappConfirmationStatus = 'message_failed';
+          targetOrder.whatsappLastError = err?.message || 'Meta API network error';
+          saveDiskOrders(orders);
+          return res.status(502).json({
+            success: false,
+            error: targetOrder.whatsappLastError,
+            order: targetOrder
+          });
+        }
+      }
+
+      // Action 2: Simulate Customer Button Reply (Testing & Dev)
+      if (action === 'simulate_reply') {
+        const isConfirm = choice === 'YES' || choice === 'confirm';
+        targetOrder.whatsappCustomerResponse = isConfirm ? 'YES — CONFIRM ORDER' : 'NO — CANCEL ORDER';
+        targetOrder.whatsappResponseReceivedAt = nowIso;
+
+        const history: any[] = Array.isArray(targetOrder.statusHistory) ? targetOrder.statusHistory : [];
+
+        if (isConfirm) {
+          targetOrder.whatsappConfirmationStatus = 'confirmed';
+          targetOrder.status = 'approved';
+          targetOrder.dispatchBlocked = false;
+          history.push({
+            id: `hist-${Date.now()}-sim-yes`,
+            status: 'approved',
+            timestamp: nowIso,
+            note: 'Order CONFIRMED via simulated WhatsApp quick reply button',
+            updatedBy: 'Customer (Simulated WhatsApp)'
+          });
+        } else {
+          targetOrder.whatsappConfirmationStatus = 'cancellation_requested';
+          targetOrder.status = 'cancelled';
+          targetOrder.dispatchBlocked = true;
+          targetOrder.dispatchBlockReason = 'Order cancelled via simulated WhatsApp quick reply button. Dispatch locked.';
+          history.push({
+            id: `hist-${Date.now()}-sim-no`,
+            status: 'cancelled',
+            timestamp: nowIso,
+            note: 'Cancellation requested via simulated WhatsApp quick reply button. Dispatch locked.',
+            updatedBy: 'Customer (Simulated WhatsApp)'
+          });
+        }
+
+        targetOrder.statusHistory = history;
+        targetOrder.updatedAt = nowIso;
+        saveDiskOrders(orders);
 
         return res.status(200).json({
           success: true,
-          message: isConfirm
-            ? 'Order confirmed by customer via WhatsApp'
-            : 'Order cancellation requested by customer via WhatsApp (Dispatch blocked)',
-          order: orders[idx] || { ...order, ...orderUpdates }
+          action: isConfirm ? 'confirmed' : 'cancelled',
+          message: `Simulated customer response: ${targetOrder.whatsappCustomerResponse}`,
+          order: targetOrder
         });
       }
 
-      return res.status(400).json({ success: false, error: `Unrecognized action: ${action}` });
+      return res.status(400).json({ success: false, error: `Invalid action: ${action}` });
     }
 
-    return res.status(405).json({ success: false, error: 'Method not allowed' });
+    return res.status(405).json({ error: 'Method not allowed' });
   } catch (err: any) {
-    console.error('[API /api/whatsapp Error]:', err);
-    return res.status(500).json({ success: false, error: err?.message || 'Server error' });
+    console.error('[WhatsApp Admin API] Error:', err);
+    return res.status(500).json({ success: false, error: err?.message || 'Internal server error' });
   }
 }

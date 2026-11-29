@@ -234,6 +234,8 @@ export interface Order {
   dispatchBlocked?: boolean;
   dispatchBlockReason?: string;
   idempotencyKey?: string;
+  paymentReference?: string;
+  serverSynced?: boolean;
 }
 
 export interface PackagePricingItem {

@@ -26,7 +26,8 @@ import {
   Smartphone,
   HelpCircle,
   Compass,
-  Sparkles
+  Sparkles,
+  CreditCard
 } from 'lucide-react';
 import type { Order, OrderStatus } from '../../types/ecommerce';
 import { storeService, canTransitionStatus, cleanStatusHistory } from '../../services/storeService';
@@ -93,7 +94,16 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState(() => storeService.getSyncStatus());
   const ordersTableRef = useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleSyncUpdate = () => {
+      setSyncStatus(storeService.getSyncStatus());
+    };
+    window.addEventListener('tibra_sync_updated', handleSyncUpdate);
+    return () => window.removeEventListener('tibra_sync_updated', handleSyncUpdate);
+  }, []);
 
   // Modal State
   const [detailOrder, setDetailOrder] = useState<Order | null>(selectedOrderForModal || null);
@@ -104,6 +114,11 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [adminNotes, setAdminNotes] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [actionMessage, setActionMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  // Direct Bank Transfer Verification State
+  const [bankTxRef, setBankTxRef] = useState('');
+  const [bankAmountReceived, setBankAmountReceived] = useState<number>(0);
+  const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
 
   // Editable Customer Info in Modal
   const [isEditingCustomer, setIsEditingCustomer] = useState(false);
@@ -124,12 +139,15 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   }, [selectedOrderForModal]);
 
   const openModal = (order: Order) => {
-    setDetailOrder(order);
-    setEditingStatus(order.status);
+    const normalizedStatus: OrderStatus = (order.status as string) === 'confirmed' ? 'approved' : order.status;
+    setDetailOrder({ ...order, status: normalizedStatus });
+    setEditingStatus(normalizedStatus);
     setEditingCourier(order.deliveryCourier || '');
     setEditingTracking(order.trackingNumber || '');
     setAdminNotes(order.adminNotes || '');
     setStatusNote('');
+    setBankTxRef(order.paymentReference || '');
+    setBankAmountReceived(order.amountPaid || order.total);
     setIsEditingCustomer(false);
     setEditCustomerName(order.customerName);
     setEditCustomerPhone(order.customerPhone);
@@ -138,6 +156,34 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     setEditCity(order.city);
     setEditNotes(order.notes || '');
     setActionMessage(null);
+  };
+
+  const handleVerifyBankPayment = async () => {
+    if (!detailOrder) return;
+    if (!bankTxRef.trim()) {
+      showFeedback('Please enter a bank transaction reference or slip number.', 'error');
+      return;
+    }
+    setIsVerifyingPayment(true);
+    try {
+      const res = await storeService.verifyBankTransferPayment(
+        detailOrder.id,
+        bankTxRef.trim(),
+        bankAmountReceived || detailOrder.total,
+        'Administrator'
+      );
+      if (res.success && res.order) {
+        setDetailOrder(res.order);
+        onRefresh();
+        showFeedback(`Payment verified & marked PAID! Ref: ${bankTxRef.trim()}`);
+      } else {
+        showFeedback(res.error || 'Failed to verify payment on server', 'error');
+      }
+    } catch (e: any) {
+      showFeedback(e.message || 'Error verifying payment', 'error');
+    } finally {
+      setIsVerifyingPayment(false);
+    }
   };
 
   const closeModal = () => {
@@ -798,7 +844,20 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Live Database Sync Status Indicator */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-zinc-200 text-xs font-medium bg-white shadow-2xs">
+            <span className={`w-2 h-2 rounded-full ${syncStatus.isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`} />
+            <span className="text-zinc-700 font-medium">
+              {syncStatus.isConnected ? 'Live Database Connected' : 'Sync Alert'}
+            </span>
+            {syncStatus.lastSyncTime && (
+              <span className="text-[10px] text-zinc-400 border-l border-zinc-200 pl-2">
+                {syncStatus.lastSyncTime}
+              </span>
+            )}
+          </div>
+
           {selectedOrderIds.length > 0 && (
             <>
               <button
@@ -855,6 +914,34 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Database Error Banner if unreachable */}
+      {!syncStatus.isConnected && syncStatus.lastError && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex items-center justify-between text-xs shadow-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <div>
+              <p className="font-bold text-amber-950">Central Database Synchronization Alert</p>
+              <p className="text-[11px] text-amber-800">{syncStatus.lastError}</p>
+            </div>
+          </div>
+          <button
+            onClick={async () => {
+              setIsSyncing(true);
+              try {
+                await storeService.syncOrdersFromApi();
+              } finally {
+                setIsSyncing(false);
+              }
+            }}
+            disabled={isSyncing}
+            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>Retry Sync</span>
+          </button>
+        </div>
+      )}
 
       {/* Summary Stat Cards */}
       <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-1.5">
@@ -2004,13 +2091,120 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                       <span>- Rs. {detailOrder.discount.toLocaleString()}</span>
                     </div>
                   ) : null}
-                  <div className="flex justify-between text-zinc-900 font-bold text-sm pt-2 border-t border-zinc-200 mt-1">
-                    <span>Final COD Collection</span>
-                    <span className="text-[#252E15] text-base">Rs. {detailOrder.total.toLocaleString()}</span>
+
+                  {/* Dynamic Payment & Collection Summary */}
+                  <div className="space-y-1.5 pt-2 border-t border-zinc-200 mt-1">
+                    <div className="flex justify-between items-center text-zinc-700">
+                      <span>Payment Method:</span>
+                      <span className="font-semibold text-zinc-900">
+                        {detailOrder.paymentMethod === 'Direct Transfer' ? 'Direct Bank Transfer' : 'Cash on Delivery (COD)'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-zinc-700">
+                      <span>Payment Status:</span>
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                        detailOrder.paymentStatus === 'paid'
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-amber-100 text-amber-800 border border-amber-300'
+                      }`}>
+                        {detailOrder.paymentStatus === 'paid' ? 'Paid / Settled' : 'Payment Pending'}
+                      </span>
+                    </div>
+
+                    {detailOrder.paymentStatus === 'paid' ? (
+                      <>
+                        <div className="flex justify-between items-center text-emerald-700 font-medium">
+                          <span>Amount Received:</span>
+                          <span className="font-mono font-bold">Rs. {(detailOrder.amountPaid || detailOrder.total).toLocaleString()}</span>
+                        </div>
+                        {detailOrder.paymentReference && (
+                          <div className="flex justify-between items-center text-zinc-600 text-[11px]">
+                            <span>Bank Ref / TxID:</span>
+                            <span className="font-mono font-semibold text-zinc-900">{detailOrder.paymentReference}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                          <span className="text-emerald-700">Doorstep COD Collection</span>
+                          <span className="text-emerald-700 text-base font-mono">Rs. 0 (Fully Paid)</span>
+                        </div>
+                      </>
+                    ) : detailOrder.paymentMethod === 'Direct Transfer' ? (
+                      <>
+                        <div className="flex justify-between items-center text-amber-700 font-medium">
+                          <span>Awaiting Bank Verification:</span>
+                          <span className="font-mono font-bold">Rs. {detailOrder.total.toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                          <span>Doorstep COD Collection</span>
+                          <span className="text-amber-800 text-base font-mono">Rs. 0 (Prepaid Order Pending)</span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                        <span>Doorstep COD Collection</span>
+                        <span className="text-[#252E15] text-base font-mono">Rs. {detailOrder.total.toLocaleString()}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
             </div>
+
+            {/* Direct Bank Transfer Admin Verification Controls */}
+            {detailOrder.paymentMethod === 'Direct Transfer' && (
+              <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/90 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900">
+                    <CreditCard className="w-4 h-4 text-amber-700" />
+                    <span>Direct Bank Transfer Verification</span>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                    detailOrder.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {detailOrder.paymentStatus === 'paid' ? 'Verified & Paid' : 'Verification Required'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      Bank Transaction ID / Slip Number
+                    </label>
+                    <input
+                      type="text"
+                      value={bankTxRef}
+                      onChange={(e) => setBankTxRef(e.target.value)}
+                      placeholder="e.g. TXN-98472891 / JazzCash / Meezan"
+                      className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
+                      Amount Received (PKR)
+                    </label>
+                    <input
+                      type="number"
+                      value={bankAmountReceived || detailOrder.total}
+                      onChange={(e) => setBankAmountReceived(Number(e.target.value))}
+                      className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={handleVerifyBankPayment}
+                    disabled={isVerifyingPayment}
+                    className="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50 transition"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{isVerifyingPayment ? 'Verifying...' : 'Mark as Paid & Save Reference'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Status Transition, Courier & Dispatch Assignment */}
             <div className="space-y-4 p-5 rounded-2xl bg-zinc-50 border border-zinc-200">
@@ -2040,15 +2234,16 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     Update Status
                   </label>
                   <select
-                    value={editingStatus}
+                    value={(editingStatus as string) === 'confirmed' ? 'approved' : editingStatus}
                     onChange={(e) => setEditingStatus(e.target.value as OrderStatus)}
                     className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-2 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
                   >
                     {ALL_STATUSES.map((status) => {
-                      const isValid = canTransitionStatus(detailOrder.status, status);
+                      const effectiveCurrentStatus = (detailOrder.status as string) === 'confirmed' ? 'approved' : detailOrder.status;
+                      const isValid = canTransitionStatus(effectiveCurrentStatus, status);
                       return (
                         <option key={status} value={status}>
-                          {STATUS_LABELS[status]} {!isValid && status !== detailOrder.status ? '(Guarded)' : ''}
+                          {STATUS_LABELS[status]} {!isValid && status !== effectiveCurrentStatus ? '(Guarded)' : ''}
                         </option>
                       );
                     })}
