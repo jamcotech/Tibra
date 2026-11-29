@@ -497,7 +497,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </button>
         </div>
 
-        <div ref={recentOrdersRef} className="overflow-x-auto custom-horizontal-scrollbar">
+        <div ref={recentOrdersRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/70">

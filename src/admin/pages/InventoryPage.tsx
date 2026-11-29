@@ -127,7 +127,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
         <div className="p-4 border-b border-zinc-200 bg-zinc-50/80">
           <h2 className="text-sm font-semibold text-[#252E15] font-serif">Central Warehouse Stock Ledger</h2>
         </div>
-        <div ref={inventoryTableRef} className="overflow-x-auto custom-horizontal-scrollbar">
+        <div ref={inventoryTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse text-xs min-w-[750px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50">

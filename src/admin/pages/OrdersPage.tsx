@@ -1116,7 +1116,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
       {/* Orders Table */}
       <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm">
-        <div ref={ordersTableRef} className="overflow-x-auto custom-horizontal-scrollbar">
+        <div ref={ordersTableRef} className="overflow-x-auto no-scrollbar">
           <table className="w-full text-left border-collapse min-w-[1150px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/80">
