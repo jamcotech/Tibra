@@ -15,6 +15,7 @@ import type {
 } from '../types/ecommerce';
 import { TIBRA_PRODUCTS, INITIAL_ORDERS, INITIAL_INVENTORY } from './mockData';
 import { attributionService } from './attributionService';
+import { crmService } from './crmService';
 
 const STORAGE_KEYS = {
   CART: 'tibra_cart_v1',
@@ -1063,35 +1064,10 @@ export const storeService = {
     window.dispatchEvent(new Event('purefix_products_updated'));
   },
 
-  // CUSTOMERS
+  // CUSTOMERS (Full CRM Aggregation)
   getCustomers(): CustomerRecord[] {
     const orders = this.getOrders();
-    const map = new Map<string, CustomerRecord>();
-
-    orders.forEach(order => {
-      const key = (order.customerPhone || order.customerEmail || order.customerName).toLowerCase().trim();
-      const existing = map.get(key);
-      if (existing) {
-        existing.totalOrders += 1;
-        existing.totalSpend += order.total;
-        if (new Date(order.date) > new Date(existing.lastOrderDate)) {
-          existing.lastOrderDate = order.date;
-        }
-      } else {
-        map.set(key, {
-          id: `cust-${map.size + 1}`,
-          name: order.customerName,
-          email: order.customerEmail || 'orders@customer.pk',
-          phone: order.customerPhone,
-          city: order.city,
-          totalOrders: 1,
-          totalSpend: order.total,
-          lastOrderDate: order.date
-        });
-      }
-    });
-
-    return Array.from(map.values());
+    return crmService.aggregateCustomers(orders);
   },
 
   // SETTINGS

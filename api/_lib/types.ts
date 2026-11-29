@@ -336,6 +336,7 @@ export interface OrderRecord {
   pricingSnapshot?: any;
   marketingAttribution?: MarketingAttribution;
   selfReportedSource?: string;
+  reorderTokenUsed?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -380,4 +381,126 @@ export interface PublicTrackingResponse {
   }>;
   lastUpdatedPkt: string;
   error?: string;
+}
+
+export interface CustomerCommunicationPreferences {
+  whatsappReminders: boolean;
+  emailReminders: boolean;
+  productFeedback: boolean;
+  reorderRecommendations: boolean;
+  optedOutAt?: string;
+  optedOutReason?: string;
+}
+
+export interface ConsentRecord {
+  id: string;
+  timestamp: string;
+  channel: 'whatsapp' | 'email' | 'all';
+  purpose: 'order_updates' | 'reorder_reminder' | 'feedback' | 'promotional';
+  source: 'checkout_checkbox' | 'admin_manual' | 'customer_portal' | 'whatsapp_optin';
+  ipAddress?: string;
+  revoked?: boolean;
+  revokedAt?: string;
+}
+
+export type CustomerBadgeType = 'New Customer' | 'Returning Customer' | 'VIP Customer' | 'Inactive Customer' | 'High-Value Customer';
+
+export interface CustomerProfile {
+  id: string;
+  name: string;
+  primaryPhone: string;
+  normalizedPhone: string;
+  alternatePhone?: string;
+  email?: string;
+  shippingAddress: string;
+  city: string;
+  createdAt: string;
+  firstOrderDate?: string;
+  latestOrderDate?: string;
+  totalOrdersCount: number;
+  successfulDeliveredCount: number;
+  cancelledOrdersCount: number;
+  returnedOrdersCount: number;
+  totalDeliveredRevenue: number;
+  averageOrderValue: number;
+  lifetimePurchaseValue: number;
+  lastPurchasedProduct?: string;
+  lastDeliveredDate?: string;
+  nextEligibleReorderDate?: string;
+  badges: CustomerBadgeType[];
+  communicationPreferences: CustomerCommunicationPreferences;
+  consentRecords: ConsentRecord[];
+  duplicateReviewFlag?: boolean;
+  potentialDuplicateIds?: string[];
+  notes?: string;
+  phone: string;
+  totalOrders: number;
+  totalSpend: number;
+  lastOrderDate: string;
+}
+
+export interface ReorderReminderRule {
+  id: string;
+  productSkuOrPackage: string;
+  productName: string;
+  delayDays: number;
+  enabled: boolean;
+}
+
+export type ReminderDeliveryStatus =
+  | 'scheduled'
+  | 'ready_to_send'
+  | 'sent'
+  | 'delivered'
+  | 'read'
+  | 'failed'
+  | 'skipped'
+  | 'cancelled';
+
+export interface ReminderJob {
+  id: string;
+  customerId: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  phone: string;
+  normalizedPhone: string;
+  email?: string;
+  productName: string;
+  productSku: string;
+  packageType?: string;
+  deliveredDate: string;
+  scheduledDate: string;
+  eligibleDate: string;
+  channel: 'whatsapp' | 'email';
+  status: ReminderDeliveryStatus;
+  idempotencyKey: string;
+  reorderToken: string;
+  reorderUrl: string;
+  attempts: number;
+  lastAttemptAt?: string;
+  skipReason?: string;
+  failureReason?: string;
+  providerMessageId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReminderDeliveryLog {
+  id: string;
+  jobId: string;
+  customerId: string;
+  orderId: string;
+  orderNumber: string;
+  channel: 'whatsapp' | 'email';
+  messageTemplate: string;
+  scheduledDate: string;
+  sentDate?: string;
+  provider: 'meta_whatsapp' | 'resend_email' | 'mock_simulation' | 'none';
+  providerMessageId?: string;
+  deliveryStatus: ReminderDeliveryStatus;
+  failureReason?: string;
+  consentRefId?: string;
+  optOutStatus: boolean;
+  createdAt: string;
 }

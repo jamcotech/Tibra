@@ -1,16 +1,51 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { storeService, calculateItemPrice, calculateCartTotal } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
 import metaPixelService from '../services/metaPixelService';
+import { crmService } from '../services/crmService';
 import { SeoHead } from './SeoHead';
 
 export const CheckoutPage: React.FC = () => {
   const { cart, cartSubtotal, cartDiscount, clearCart, setCurrentView, setLastCreatedOrder, updateQuantity, removeFromCart, addToCart } = useShop();
 
+  const [reorderCustomerName, setReorderCustomerName] = useState<string | null>(null);
+  const [activeReorderToken, setActiveReorderToken] = useState<string | null>(null);
+
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+
+    // Handle ?reorder_token= parameter
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const token = urlParams.get('reorder_token');
+      if (token) {
+        const payload = crmService.parseReorderToken(token);
+        if (payload) {
+          setActiveReorderToken(token);
+          if (payload.customerName) setReorderCustomerName(payload.customerName);
+          setFormData(prev => ({
+            ...prev,
+            name: payload.customerName || prev.name,
+            phone: payload.phone || prev.phone,
+            address: payload.address || prev.address,
+            city: payload.city || prev.city
+          }));
+
+          // If cart is empty, add product with current live price
+          if (cart.length === 0) {
+            const allProducts = storeService.getProducts();
+            const targetProduct = allProducts.find(p => p.id === payload.productSku) || allProducts[0];
+            if (targetProduct) {
+              addToCart(targetProduct, 1);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Could not inspect reorder token:', e);
+    }
   }, []);
 
   const [formData, setFormData] = useState({
@@ -87,7 +122,8 @@ export const CheckoutPage: React.FC = () => {
         total,
         status: 'pending',
         notes: formData.notes,
-        selfReportedSource: formData.selfReportedSource.trim() || undefined
+        selfReportedSource: formData.selfReportedSource.trim() || undefined,
+        reorderTokenUsed: activeReorderToken || undefined
       });
 
       setLastCreatedOrder(order);
@@ -192,6 +228,19 @@ export const CheckoutPage: React.FC = () => {
                 Enter your genuine delivery information to receive your order within 24-48 hours.
               </p>
             </div>
+
+            {/* Reorder Welcome Banner */}
+            {reorderCustomerName && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl flex items-start gap-2.5 text-xs text-emerald-900 shadow-2xs mb-3">
+                <RefreshCw className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div>
+                  <span className="font-bold">Welcome back, {reorderCustomerName}! 🌿</span>
+                  <p className="text-[11px] text-emerald-700 mt-0.5">
+                    Your details and product have been prefilled for quick reordering at our current live official pricing. Please review and confirm your checkout below.
+                  </p>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-3.5 sm:space-y-4">
               

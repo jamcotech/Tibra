@@ -7,6 +7,7 @@ import { ShipmentTrackingPage } from './pages/ShipmentTrackingPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { CustomersPage } from './pages/CustomersPage';
+import { RemindersPage } from './pages/RemindersPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { storeService } from '../services/storeService';
@@ -144,6 +145,15 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
 
       {currentTab === 'customers' && (
         <CustomersPage
+          customers={customers}
+          orders={orders}
+          onOpenOrderModal={handleOpenOrderModal}
+        />
+      )}
+
+      {currentTab === 'reminders' && (
+        <RemindersPage
+          orders={orders}
           customers={customers}
         />
       )}

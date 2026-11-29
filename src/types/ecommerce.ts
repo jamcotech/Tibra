@@ -180,6 +180,8 @@ export interface Order {
   pricingSnapshot?: OrderPricingSnapshot;
   marketingAttribution?: MarketingAttribution;
   selfReportedSource?: string;
+  reorderTokenUsed?: string;
+  purchaseSequence?: PurchaseSequenceInfo;
 }
 
 export interface PackagePricingItem {
@@ -228,15 +230,168 @@ export interface StoreInventory {
   lastRestocked: string;
 }
 
-export interface CustomerRecord {
+export interface CustomerCommunicationPreferences {
+  whatsappReminders: boolean;
+  emailReminders: boolean;
+  productFeedback: boolean;
+  reorderRecommendations: boolean;
+  optedOutAt?: string;
+  optedOutReason?: string;
+}
+
+export interface ConsentRecord {
+  id: string;
+  timestamp: string;
+  channel: 'whatsapp' | 'email' | 'all';
+  purpose: 'order_updates' | 'reorder_reminder' | 'feedback' | 'promotional';
+  source: 'checkout_checkbox' | 'admin_manual' | 'customer_portal' | 'whatsapp_optin';
+  ipAddress?: string;
+  revoked?: boolean;
+  revokedAt?: string;
+}
+
+export type CustomerBadgeType = 'New Customer' | 'Returning Customer' | 'VIP Customer' | 'Inactive Customer' | 'High-Value Customer';
+
+export interface CustomerProfile {
   id: string;
   name: string;
-  email: string;
-  phone: string;
+  primaryPhone: string;
+  normalizedPhone: string; // E.164-like +923001234567 format
+  alternatePhone?: string;
+  email?: string;
+  shippingAddress: string;
   city: string;
+  createdAt: string;
+  firstOrderDate?: string;
+  latestOrderDate?: string;
+  totalOrdersCount: number;
+  successfulDeliveredCount: number;
+  cancelledOrdersCount: number;
+  returnedOrdersCount: number;
+  totalDeliveredRevenue: number;
+  averageOrderValue: number;
+  lifetimePurchaseValue: number;
+  lastPurchasedProduct?: string;
+  lastDeliveredDate?: string;
+  nextEligibleReorderDate?: string;
+  badges: CustomerBadgeType[];
+  communicationPreferences: CustomerCommunicationPreferences;
+  consentRecords: ConsentRecord[];
+  duplicateReviewFlag?: boolean;
+  potentialDuplicateIds?: string[];
+  notes?: string;
+  // Legacy compatibility fields
+  phone: string;
   totalOrders: number;
   totalSpend: number;
   lastOrderDate: string;
+}
+
+export interface CustomerRecord extends CustomerProfile {}
+
+export interface PurchaseSequenceInfo {
+  previousSuccessfulOrders: number;
+  sequenceLabel: string; // e.g. "First-Time Customer", "Second Order", "Third Order", etc.
+  potentialLabel: string; // e.g. "Current Order: Potential 3rd Purchase"
+  isDeliveredRepeat: boolean;
+}
+
+export interface ReorderReminderRule {
+  id: string;
+  productSkuOrPackage: string; // e.g. 'pain-relief-oil-30ml', 'pain-relief-oil-duo', 'pain-relief-oil-family' or 'default'
+  productName: string;
+  delayDays: number; // e.g. 18 for 30ml, 35 for Duo, 50 for Family
+  enabled: boolean;
+}
+
+export type ReminderDeliveryStatus =
+  | 'scheduled'
+  | 'ready_to_send'
+  | 'sent'
+  | 'delivered'
+  | 'read'
+  | 'failed'
+  | 'skipped'
+  | 'cancelled';
+
+export interface ReminderJob {
+  id: string;
+  customerId: string;
+  orderId: string;
+  orderNumber: string;
+  customerName: string;
+  phone: string;
+  normalizedPhone: string;
+  email?: string;
+  productName: string;
+  productSku: string;
+  packageType?: string;
+  deliveredDate: string;
+  scheduledDate: string;
+  eligibleDate: string;
+  channel: 'whatsapp' | 'email';
+  status: ReminderDeliveryStatus;
+  idempotencyKey: string;
+  reorderToken: string;
+  reorderUrl: string;
+  attempts: number;
+  lastAttemptAt?: string;
+  skipReason?: string;
+  failureReason?: string;
+  providerMessageId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReminderDeliveryLog {
+  id: string;
+  jobId: string;
+  customerId: string;
+  orderId: string;
+  orderNumber: string;
+  channel: 'whatsapp' | 'email';
+  messageTemplate: string;
+  scheduledDate: string;
+  sentDate?: string;
+  provider: 'meta_whatsapp' | 'resend_email' | 'mock_simulation' | 'none';
+  providerMessageId?: string;
+  deliveryStatus: ReminderDeliveryStatus;
+  failureReason?: string;
+  consentRefId?: string;
+  optOutStatus: boolean;
+  createdAt: string;
+}
+
+export interface ReorderTokenPayload {
+  token: string;
+  customerId: string;
+  orderId: string;
+  customerName: string;
+  phone: string;
+  address: string;
+  city: string;
+  productSku: string;
+  packageType?: string;
+  issuedAt: string;
+  expiresAt: string;
+}
+
+export interface RetentionAnalytics {
+  totalCustomers: number;
+  firstTimeCustomers: number;
+  repeatCustomers: number;
+  customersWith3PlusDelivered: number;
+  vipCustomers: number;
+  repeatPurchaseRate: number; // percentage
+  averageOrdersPerCustomer: number;
+  deliveredRevenueRepeatCustomers: number;
+  totalDeliveredRevenue: number;
+  averageTimeBetweenOrdersDays: number;
+  eligibleRemindersCount: number;
+  remindersSentCount: number;
+  reminderDeliveryRate: number; // percentage
+  reordersAfterReminderCount: number;
+  reminderConversionRate: number; // percentage
 }
 
 export interface StoreSettings {
