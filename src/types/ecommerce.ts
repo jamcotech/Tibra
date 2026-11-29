@@ -233,6 +233,7 @@ export interface Order {
   whatsappConfirmationToken?: string;
   dispatchBlocked?: boolean;
   dispatchBlockReason?: string;
+  idempotencyKey?: string;
 }
 
 export interface PackagePricingItem {

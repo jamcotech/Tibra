@@ -9,6 +9,7 @@ import { CartDrawer } from './components/CartDrawer';
 import { SeoHead } from './components/SeoHead';
 import { BLOG_POSTS } from './data/blogArticles';
 import { attributionService } from './services/attributionService';
+import { storeService } from './services/storeService';
 
 // Code-split below-the-fold homepage sections to drastically minimize initial JavaScript execution & TBT
 const ProductAnatomySection = lazy(() => import('./components/ProductAnatomySection').then(m => ({ default: m.ProductAnatomySection })));
@@ -44,7 +45,14 @@ const PolicyPage = lazy(() => import('./components/pages/PolicyPage').then(m => 
 
 function ShopAppContent() {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
-  const { currentView, activeBlogSlug, navigate, isAdminOpen, setIsAdminOpen } = useShop();
+  const { currentView, activeBlogSlug, navigate, isAdminOpen, setIsAdminOpen, quickBuyNow, products } = useShop();
+
+  const handleOpenOrderModal = () => {
+    const primary = products[0] || storeService.getProducts()[0];
+    if (primary) {
+      quickBuyNow(primary, 1);
+    }
+  };
 
   useEffect(() => {
     attributionService.init();
@@ -106,7 +114,7 @@ function ShopAppContent() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#252E15] flex flex-col selection:bg-[#748C48] selection:text-white">
       {/* Navigation */}
-      <Navbar onOpenOrderModal={() => setIsOrderModalOpen(true)} />
+      <Navbar onOpenOrderModal={handleOpenOrderModal} />
 
       {/* Main Content Router */}
       <main className="flex-1">
@@ -119,7 +127,7 @@ function ShopAppContent() {
             />
 
             {/* Section 1: Cinematic Hero Reveal with High-Priority LCP Image */}
-            <HeroSection onOpenOrderModal={() => setIsOrderModalOpen(true)} />
+            <HeroSection onOpenOrderModal={handleOpenOrderModal} />
 
             {/* Below-the-fold sections wrapped in Suspense for zero main-thread blocking on initial paint */}
             <Suspense fallback={null}>
@@ -133,7 +141,7 @@ function ShopAppContent() {
               <BenefitsTargetSection />
 
               {/* Section 5: Your Everyday Botanical Ritual Showcase & Order CTA */}
-              <FinalCtaSection onOpenOrderModal={() => setIsOrderModalOpen(true)} />
+              <FinalCtaSection onOpenOrderModal={handleOpenOrderModal} />
 
               {/* Section 6: Official Box & Bottle Packaging Showcase */}
               <PackagingShowcaseSection />
@@ -156,10 +164,10 @@ function ShopAppContent() {
         {/* Dedicated Inner Pages (Suspense-wrapped code-split routes with stable min-h-screen to eliminate CLS) */}
         <Suspense fallback={<div className="min-h-screen bg-[#FAF8F5]" />}>
           {currentView === 'products' && (
-            <ProductsPage onOpenOrderModal={() => setIsOrderModalOpen(true)} />
+            <ProductsPage onOpenOrderModal={handleOpenOrderModal} />
           )}
           {currentView === 'product-detail' && (
-            <ProductDetailPage onOpenOrderModal={() => setIsOrderModalOpen(true)} />
+            <ProductDetailPage onOpenOrderModal={handleOpenOrderModal} />
           )}
           {currentView === 'ingredients' && <IngredientsPage />}
           {currentView === 'how-to-use' && <HowToUsePage />}

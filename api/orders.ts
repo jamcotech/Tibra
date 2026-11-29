@@ -49,6 +49,7 @@ interface OrderRecord {
   whatsappConfirmationToken?: string;
   dispatchBlocked?: boolean;
   dispatchBlockReason?: string;
+  idempotencyKey?: string;
   statusHistory?: any[];
   pricingSnapshot?: any;
   createdAt?: string;
@@ -296,6 +297,19 @@ export default async function handler(req: any, res: any) {
         });
       }
 
+      // Check idempotency key to prevent accidental duplicate orders on re-submission/network retry
+      if (body.idempotencyKey && typeof body.idempotencyKey === 'string') {
+        const cleanKey = body.idempotencyKey.trim();
+        const existingByKey = orders.find(o => o.idempotencyKey === cleanKey);
+        if (existingByKey) {
+          return res.status(200).json({
+            success: true,
+            order: existingByKey,
+            deduplicated: true
+          });
+        }
+      }
+
       const now = new Date();
       const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
@@ -341,6 +355,7 @@ export default async function handler(req: any, res: any) {
         whatsappConfirmationToken: confirmationToken,
         dispatchBlocked: body.dispatchBlocked || false,
         dispatchBlockReason: body.dispatchBlockReason,
+        idempotencyKey: body.idempotencyKey,
         createdAt: now.toISOString(),
         updatedAt: now.toISOString()
       };

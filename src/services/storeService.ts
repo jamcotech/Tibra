@@ -611,6 +611,14 @@ export const storeService = {
 
   createOrder(orderData: Omit<Order, 'id' | 'orderNumber' | 'date'> & { trackingAccessToken?: string; status?: OrderStatus }): Order {
     const orders = this.getOrders();
+
+    // Idempotency check: if an order with the same client idempotency key was already created, return it
+    if (orderData.idempotencyKey) {
+      const existing = orders.find(o => o.idempotencyKey === orderData.idempotencyKey);
+      if (existing) {
+        return existing;
+      }
+    }
     const orderNumber = `TN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
     const now = new Date();
     const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;

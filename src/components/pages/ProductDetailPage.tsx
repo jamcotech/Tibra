@@ -21,46 +21,68 @@ interface ProductDetailPageProps {
 
 export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
   const { addToCart, quickBuyNow } = useShop();
-  const [selectedQty, setSelectedQty] = useState<number>(1);
+  const pricing = storeService.getPricingConfig();
+  const [selectedTier, setSelectedTier] = useState<1 | 2 | 3>(1);
+  const [quantity, setQuantity] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<'overview' | 'ingredients' | 'usage' | 'faq'>('overview');
 
   const product = BRAND_CONFIG.mainProduct;
   const storeProd = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-30ml') || {
-    id: product.id,
-    name: product.title,
-    price: product.price,
-    originalPrice: product.originalPrice,
+    id: 'tibra-natural-joint-oil-30ml',
+    name: pricing.singleBottle.name || product.title,
+    price: pricing.singleBottle.packagePrice || product.price,
+    originalPrice: pricing.singleBottle.originalPrice || product.originalPrice,
     image: product.image,
   };
 
   const duoProd = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
     id: 'tibra-natural-joint-oil-bundle-2',
-    name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
-    price: product.duoPrice,
-    originalPrice: product.duoOriginalPrice,
+    name: pricing.twoBottleCombo.name || 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
+    price: pricing.twoBottleCombo.packagePrice || product.duoPrice,
+    originalPrice: pricing.twoBottleCombo.originalPrice || product.duoOriginalPrice,
     image: product.boxImage,
   };
 
-  const currentPrice = selectedQty === 1 ? product.price : selectedQty * product.unitPricePerBottleInDuo;
-  const currentRegular = selectedQty * product.originalPrice;
+  const familyProd = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-family-pack') || {
+    id: 'tibra-natural-joint-oil-family-pack',
+    name: pricing.threeBottleFamily.name || 'TIBRA NATURALS Complete Family Care (Pack of 3)',
+    price: pricing.threeBottleFamily.packagePrice || 3600,
+    originalPrice: pricing.threeBottleFamily.originalPrice || 5970,
+    image: product.boxImage,
+  };
+
+  const activePackage = selectedTier === 1 ? storeProd : selectedTier === 2 ? duoProd : familyProd;
+  const currentBasePrice = selectedTier === 1
+    ? pricing.singleBottle.packagePrice
+    : selectedTier === 2
+    ? pricing.twoBottleCombo.packagePrice
+    : pricing.threeBottleFamily.packagePrice;
+  const currentRegularBase = selectedTier === 1
+    ? pricing.singleBottle.originalPrice
+    : selectedTier === 2
+    ? pricing.twoBottleCombo.originalPrice
+    : pricing.threeBottleFamily.originalPrice;
+
+  const currentPrice = currentBasePrice * quantity;
+  const currentRegular = currentRegularBase * quantity;
   const currentDiscount = currentRegular - currentPrice;
   const currentPercent = Math.round((currentDiscount / currentRegular) * 100);
 
   useEffect(() => {
     analyticsService.trackViewItem({
-      item_id: storeProd.id,
-      item_name: storeProd.name,
-      price: storeProd.price,
+      item_id: activePackage.id,
+      item_name: activePackage.name,
+      price: activePackage.price,
       quantity: 1,
       item_brand: BRAND_CONFIG.brandName,
       item_category: 'Herbal Massage Oils',
     });
     metaPixelService.trackViewContent({
-      id: storeProd.id,
-      name: storeProd.name,
-      price: storeProd.price,
+      id: activePackage.id,
+      name: activePackage.name,
+      price: activePackage.price,
     });
-  }, [storeProd.id]);
+  }, [activePackage.id]);
 
   const productSchema = {
     '@context': 'https://schema.org/',
@@ -82,10 +104,11 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
       {
         '@type': 'Offer',
         priceCurrency: 'PKR',
-        price: '1500',
+        price: pricing.singleBottle.packagePrice.toString(),
         priceValidUntil: '2027-12-31',
         itemCondition: 'https://schema.org/NewCondition',
         availability: 'https://schema.org/InStock',
+        name: 'Single Bottle (30ml)',
         url: 'https://www.tibranaturals.com/products/pain-relief-oil/',
         seller: {
           '@type': 'Organization',
@@ -95,11 +118,25 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
       {
         '@type': 'Offer',
         priceCurrency: 'PKR',
-        price: '2600',
+        price: pricing.twoBottleCombo.packagePrice.toString(),
         priceValidUntil: '2027-12-31',
         itemCondition: 'https://schema.org/NewCondition',
         availability: 'https://schema.org/InStock',
         name: 'Duo Pack (2 Bottles - 60ml Total)',
+        url: 'https://www.tibranaturals.com/products/pain-relief-oil/',
+        seller: {
+          '@type': 'Organization',
+          name: BRAND_CONFIG.brandName
+        }
+      },
+      {
+        '@type': 'Offer',
+        priceCurrency: 'PKR',
+        price: pricing.threeBottleFamily.packagePrice.toString(),
+        priceValidUntil: '2027-12-31',
+        itemCondition: 'https://schema.org/NewCondition',
+        availability: 'https://schema.org/InStock',
+        name: 'Complete Family Care (3 Bottles - 90ml Total)',
         url: 'https://www.tibranaturals.com/products/pain-relief-oil/',
         seller: {
           '@type': 'Organization',
@@ -161,7 +198,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
           <div className="lg:col-span-6 space-y-4">
             <div className="relative rounded-3xl overflow-hidden bg-cream-100/60 border border-cream-200 p-8 flex items-center justify-center shadow-luxury aspect-square min-h-[320px] sm:min-h-[384px]">
               <img
-                src={selectedQty >= 2 ? product.boxImage : product.image}
+                src={selectedTier >= 2 ? product.boxImage : product.image}
                 alt="TIBRA NATURALS Pain Relief Oil 30ml amber glass dropper bottle with green herbal label"
                 width={384}
                 height={384}
@@ -169,41 +206,88 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 fetchPriority="high"
               />
               <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#748C48] text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
-                {selectedQty >= 2 ? 'Duo Pack (60 ML)' : '100% Natural Herbal'}
+                {selectedTier === 1
+                  ? '100% Natural Herbal'
+                  : selectedTier === 2
+                  ? 'Duo Pack (60 ML) — Free Delivery'
+                  : 'Family Pack (90 ML) — Free Delivery'}
               </span>
             </div>
 
-            {/* Thumbnail Selection */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* Package Selection */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {/* Option 1: Single Bottle */}
               <button
                 type="button"
-                onClick={() => setSelectedQty(1)}
-                className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  selectedQty === 1
-                    ? 'border-[#748C48] bg-white shadow-xs'
+                onClick={() => setSelectedTier(1)}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                  selectedTier === 1
+                    ? 'border-[#748C48] bg-white ring-2 ring-[#748C48]/20 shadow-xs'
                     : 'border-cream-200 bg-white/50 hover:bg-white'
                 }`}
               >
-                <img src={product.image} alt="Single Bottle 30ml" width={40} height={40} loading="lazy" className="w-10 h-10 object-contain" />
+                <div className="flex items-center gap-2 mb-1.5">
+                  <img src={product.image} alt="Single Bottle 30ml" width={32} height={32} loading="lazy" className="w-8 h-8 object-contain" />
+                  <div>
+                    <p className="text-xs font-bold text-botanical-950">1 Bottle</p>
+                    <span className="text-[10px] text-botanical-500">30 ML</span>
+                  </div>
+                </div>
                 <div>
-                  <p className="text-xs font-bold text-botanical-950">1 Bottle (30 ML)</p>
-                  <p className="text-[11px] font-mono text-[#748C48] font-bold">Rs. 1,500</p>
+                  <p className="text-xs font-mono text-[#748C48] font-bold">Rs. {pricing.singleBottle.packagePrice.toLocaleString()}</p>
+                  <p className="text-[10px] text-stone-400 line-through">Rs. {pricing.singleBottle.originalPrice.toLocaleString()}</p>
                 </div>
               </button>
 
+              {/* Option 2: Duo Pack */}
               <button
                 type="button"
-                onClick={() => setSelectedQty(2)}
-                className={`p-3 rounded-2xl border text-left flex items-center gap-3 transition-all cursor-pointer ${
-                  selectedQty >= 2
-                    ? 'border-[#748C48] bg-white shadow-xs'
+                onClick={() => setSelectedTier(2)}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer relative ${
+                  selectedTier === 2
+                    ? 'border-[#748C48] bg-white ring-2 ring-[#748C48]/20 shadow-xs'
                     : 'border-cream-200 bg-white/50 hover:bg-white'
                 }`}
               >
-                <img src={product.boxImage} alt="Duo Pack Box" width={40} height={40} loading="lazy" className="w-10 h-10 object-contain" />
+                <span className="absolute -top-2 right-2 bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase">
+                  Save 35%
+                </span>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <img src={product.boxImage} alt="Duo Pack Box" width={32} height={32} loading="lazy" className="w-8 h-8 object-contain" />
+                  <div>
+                    <p className="text-xs font-bold text-botanical-950">Duo Pack</p>
+                    <span className="text-[10px] text-botanical-500">2 x 30 ML</span>
+                  </div>
+                </div>
                 <div>
-                  <p className="text-xs font-bold text-botanical-950">Duo Pack (2 Bottles)</p>
-                  <p className="text-[11px] font-mono text-[#748C48] font-bold">Rs. 2,600 <span className="text-[9px] text-red-600 bg-red-50 px-1 py-0.2 rounded font-sans">Save 35%</span></p>
+                  <p className="text-xs font-mono text-[#748C48] font-bold">Rs. {pricing.twoBottleCombo.packagePrice.toLocaleString()}</p>
+                  <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
+                </div>
+              </button>
+
+              {/* Option 3: Family Pack */}
+              <button
+                type="button"
+                onClick={() => setSelectedTier(3)}
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer relative ${
+                  selectedTier === 3
+                    ? 'border-[#748C48] bg-white ring-2 ring-[#748C48]/20 shadow-xs'
+                    : 'border-cream-200 bg-white/50 hover:bg-white'
+                }`}
+              >
+                <span className="absolute -top-2 right-2 bg-[#748C48] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase">
+                  Best Value
+                </span>
+                <div className="flex items-center gap-2 mb-1.5">
+                  <img src={product.boxImage} alt="Family Pack Box" width={32} height={32} loading="lazy" className="w-8 h-8 object-contain" />
+                  <div>
+                    <p className="text-xs font-bold text-botanical-950">Family Pack</p>
+                    <span className="text-[10px] text-botanical-500">3 x 30 ML</span>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs font-mono text-[#748C48] font-bold">Rs. {pricing.threeBottleFamily.packagePrice.toLocaleString()}</p>
+                  <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
                 </div>
               </button>
             </div>
@@ -240,30 +324,40 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 </span>
               </div>
 
-              {selectedQty >= 2 && (
-                <p className="text-xs text-botanical-800 font-medium">
-                  🎉 Special Combo Applied: <strong>Rs. 1,300 per bottle</strong> on 2 or more bottles!
+              {selectedTier === 1 && (
+                <p className="text-xs text-botanical-700 font-medium">
+                  Standard delivery fee: <strong>Rs. {pricing.standardDeliveryFee}</strong>. Order 2 bottles or more for <strong>FREE Delivery</strong>!
+                </p>
+              )}
+              {selectedTier === 2 && (
+                <p className="text-xs text-emerald-800 font-medium">
+                  🎉 Duo Pack Selected: <strong>Rs. {(pricing.twoBottleCombo.packagePrice / 2).toLocaleString()} per bottle</strong> + <strong>FREE Delivery Nationwide</strong>!
+                </p>
+              )}
+              {selectedTier === 3 && (
+                <p className="text-xs text-emerald-800 font-medium">
+                  🌟 Family Pack Selected: <strong>Rs. {(pricing.threeBottleFamily.packagePrice / 3).toLocaleString()} per bottle</strong> + <strong>FREE Delivery Nationwide</strong>!
                 </p>
               )}
 
               {/* Quantity Stepper */}
               <div className="flex items-center gap-4 pt-2 border-t border-cream-100">
-                <span className="text-xs font-bold text-botanical-900">Select Quantity:</span>
+                <span className="text-xs font-bold text-botanical-900">Package Quantity:</span>
                 <div className="inline-flex items-center border border-cream-300 rounded-lg bg-[#FAF8F5] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setSelectedQty(Math.max(1, selectedQty - 1))}
+                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
                     className="px-3 py-1.5 text-sm font-bold text-botanical-800 hover:bg-cream-200 transition-colors cursor-pointer"
                     aria-label="Decrease quantity"
                   >
                     -
                   </button>
                   <span className="px-4 py-1.5 text-xs font-bold text-botanical-950 font-mono">
-                    {selectedQty}
+                    {quantity}
                   </span>
                   <button
                     type="button"
-                    onClick={() => setSelectedQty(selectedQty + 1)}
+                    onClick={() => setQuantity(quantity + 1)}
                     className="px-3 py-1.5 text-sm font-bold text-botanical-800 hover:bg-cream-200 transition-colors cursor-pointer"
                     aria-label="Increase quantity"
                   >
@@ -271,18 +365,15 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                   </button>
                 </div>
                 <span className="text-xs text-botanical-600">
-                  Total: <strong className="text-botanical-950 font-mono">Rs. {currentPrice.toLocaleString()}</strong>
+                  Total Payable: <strong className="text-botanical-950 font-mono">Rs. {currentPrice.toLocaleString()}</strong>
                 </span>
               </div>
 
-              {/* Action Buttons */}
+              {/* Action Buttons: Unified Order Integration */}
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
-                  onClick={() => {
-                    const chosen = selectedQty === 2 ? duoProd : storeProd;
-                    quickBuyNow(chosen as any, selectedQty === 2 ? 1 : selectedQty);
-                  }}
+                  onClick={() => quickBuyNow(activePackage as any, quantity)}
                   className="flex-1 py-3 px-6 rounded-full text-xs font-bold tracking-wider uppercase bg-[#748C48] hover:bg-[#5F7339] text-white shadow-md shadow-[#748C48]/30 flex items-center justify-center gap-2 cursor-pointer transition-all hover:-translate-y-0.5"
                 >
                   <ShoppingCart className="w-4 h-4 text-white" />
@@ -290,10 +381,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const chosen = selectedQty === 2 ? duoProd : storeProd;
-                    addToCart(chosen as any, selectedQty === 2 ? 1 : selectedQty);
-                  }}
+                  onClick={() => addToCart(activePackage as any, quantity)}
                   className="py-3 px-6 rounded-full text-xs font-bold tracking-wider uppercase bg-white text-botanical-950 border border-[#748C48]/40 hover:border-[#748C48] hover:bg-cream-50 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <ShoppingBag className="w-4 h-4 text-[#748C48]" />

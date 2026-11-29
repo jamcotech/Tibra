@@ -20,7 +20,7 @@ interface ProductsPageProps {
   onOpenOrderModal?: () => void;
 }
 
-export const ProductsPage: React.FC<ProductsPageProps> = ({ onOpenOrderModal }) => {
+export const ProductsPage: React.FC<ProductsPageProps> = () => {
   const { addToCart, quickBuyNow, navigate } = useShop();
   const [addedId, setAddedId] = useState<string | null>(null);
 
@@ -299,13 +299,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({ onOpenOrderModal }) 
                     {/* Quick Cash on Delivery Buy Button */}
                     <button
                       type="button"
-                      onClick={() => {
-                        if (onOpenOrderModal) {
-                          onOpenOrderModal();
-                        } else {
-                          quickBuyNow(product, 1);
-                        }
-                      }}
+                      onClick={() => quickBuyNow(product, 1)}
                       className="w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#1F2612] text-[#F5E6A3] hover:bg-black transition-colors cursor-pointer shadow-sm"
                     >
                       <ShoppingCart className="w-3.5 h-3.5 text-[#F5E6A3]" />

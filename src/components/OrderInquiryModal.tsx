@@ -12,10 +12,8 @@ import {
   BadgeCheck,
   Truck
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
 import { storeService, calculateItemPrice } from '../services/storeService';
-import { analyticsService } from '../services/analyticsService';
-import { metaPixelService } from '../services/metaPixelService';
+import { useShop } from '../context/ShopContext';
 import type { Order } from '../types/ecommerce';
 
 interface OrderInquiryModalProps {
@@ -24,13 +22,14 @@ interface OrderInquiryModalProps {
 }
 
 export const OrderInquiryModal: React.FC<OrderInquiryModalProps> = ({ isOpen, onClose }) => {
+  const { quickBuyNow } = useShop();
   const [quantity, setQuantity] = useState<number>(1);
   const [name, setName] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [address, setAddress] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [submitted, setSubmitted] = useState<boolean>(false);
-  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [createdOrder] = useState<Order | null>(null);
 
   if (!isOpen) return null;
 
@@ -51,70 +50,20 @@ export const OrderInquiryModal: React.FC<OrderInquiryModalProps> = ({ isOpen, on
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Create real order in storeService
-    const order = storeService.createOrder({
-      customerName: name || 'Valued Customer',
-      customerPhone: phone || '+92 300 0000000',
-      shippingAddress: address || 'Doorstep Delivery',
-      city: address.split(',')[0]?.trim() || 'Direct Order',
-      paymentMethod: 'COD',
-      paymentStatus: 'pending',
-      items: [
-        {
-          productId: primaryProduct.id,
-          productName: primaryProduct.name,
-          quantity: quantity,
-          price: Math.round(totalPrice / quantity),
-          image: primaryProduct.image,
-        },
-      ],
-      subtotal: totalPrice,
-      shippingFee,
-      total: grandTotal,
-      status: 'pending',
-      notes: notes ? `Customer Note: ${notes}` : 'Placed via Header Quick Order Modal',
-      whatsappConsent: true,
-      whatsappConsentTimestamp: new Date().toISOString(),
-      whatsappConsentWording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
-      whatsappConfirmationStatus: 'pending_confirmation'
-    });
-
-    setCreatedOrder(order);
-    setSubmitted(true);
-
-    analyticsService.trackPurchase(
-      order.orderNumber,
-      order.subtotal,
-      order.items.map(i => ({
-        item_id: i.productId,
-        item_name: i.productName,
-        price: i.price,
-        quantity: i.quantity,
-      })),
-      order.shippingFee
-    );
-
-    metaPixelService.trackPurchase(
-      order.orderNumber,
-      order.items.map(i => ({
-        id: i.productId,
-        name: i.productName,
-        price: i.price,
-        quantity: i.quantity,
-      })),
-      order.subtotal
-    );
-
+    // Preserve customer info and route into unified checkout
     try {
-      confetti({
-        particleCount: 75,
-        spread: 65,
-        origin: { y: 0.6 },
-        colors: ['#748C48', '#D4AF37', '#252E15', '#F5E6A3'],
-      });
+      localStorage.setItem('tibra_checkout_prefill', JSON.stringify({
+        name,
+        phone,
+        address,
+        notes
+      }));
     } catch {
-      // Fallback
+      // ignore
     }
+
+    onClose();
+    quickBuyNow(primaryProduct, quantity);
   };
 
   const handleWhatsAppInquiry = () => {

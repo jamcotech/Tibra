@@ -25,8 +25,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
     cartCount,
     setIsCartDrawerOpen,
     currentView,
-    navigate
+    navigate,
+    quickBuyNow,
+    products
   } = useShop();
+
+  const primaryProduct = products[0] || {
+    id: 'tibra-natural-joint-oil-30ml',
+    name: 'TIBRA NATURALS Pain Relief Oil',
+    price: 1500,
+    image: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp'
+  };
 
   const navLinks = [
     { label: 'Home', href: '/', id: 'home' },
@@ -251,7 +260,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
             {/* Quick Buy Now Button with Shopping Cart Icon - Solid White on Olive Bar */}
             <button
               type="button"
-              onClick={onOpenOrderModal}
+              onClick={() => quickBuyNow(primaryProduct, 1)}
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-full text-[11px] sm:text-xs font-bold tracking-wide uppercase bg-white text-[#252E15] hover:bg-[#F5F0E6] transition-all hover:-translate-y-0.5 active:translate-y-0 group cursor-pointer whitespace-nowrap shrink-0 shadow-sm"
             >
               <ShoppingCart className="w-3.5 h-3.5 text-[#748C48] group-hover:scale-110 transition-transform shrink-0" />
@@ -411,7 +420,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
                 type="button"
                 onClick={() => {
                   setMobileMenuOpen(false);
-                  onOpenOrderModal();
+                  quickBuyNow(primaryProduct, 1);
                 }}
                 className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-xs font-bold uppercase tracking-wider bg-white text-[#252E15] hover:bg-[#F5F0E6] shadow-md transition cursor-pointer"
               >

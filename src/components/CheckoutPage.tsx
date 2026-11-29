@@ -48,15 +48,38 @@ export const CheckoutPage: React.FC = () => {
     }
   }, []);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    phone: '',
-    email: '',
-    address: '',
-    city: 'Lahore',
-    paymentMethod: 'COD' as 'COD' | 'Direct Transfer',
-    notes: '',
-    selfReportedSource: ''
+  const [idempotencyKey] = useState<string>(() => 'idem_' + Math.random().toString(36).substring(2, 10) + '_' + Date.now().toString(36));
+
+  const [formData, setFormData] = useState(() => {
+    let prefillName = '';
+    let prefillPhone = '';
+    let prefillAddress = '';
+    let prefillNotes = '';
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = localStorage.getItem('tibra_checkout_prefill');
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          prefillName = parsed.name || '';
+          prefillPhone = parsed.phone || '';
+          prefillAddress = parsed.address || '';
+          prefillNotes = parsed.notes || '';
+          localStorage.removeItem('tibra_checkout_prefill');
+        }
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      name: prefillName,
+      phone: prefillPhone,
+      email: '',
+      address: prefillAddress,
+      city: 'Lahore',
+      paymentMethod: 'COD' as 'COD' | 'Direct Transfer',
+      notes: prefillNotes,
+      selfReportedSource: ''
+    };
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -125,6 +148,7 @@ export const CheckoutPage: React.FC = () => {
         notes: formData.notes,
         selfReportedSource: formData.selfReportedSource.trim() || undefined,
         reorderTokenUsed: activeReorderToken || undefined,
+        idempotencyKey,
         whatsappConsent,
         whatsappConsentTimestamp: new Date().toISOString(),
         whatsappConsentWording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
