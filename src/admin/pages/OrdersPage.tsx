@@ -87,6 +87,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [sourceFilter, setSourceFilter] = useState<string>('all');
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
 
   // Modal State
   const [detailOrder, setDetailOrder] = useState<Order | null>(selectedOrderForModal || null);
@@ -631,6 +632,25 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
               </button>
             </>
           )}
+
+          <button
+            onClick={async () => {
+              setIsSyncing(true);
+              try {
+                await storeService.syncOrdersFromApi();
+              } catch (e) {
+                console.warn(e);
+              } finally {
+                setIsSyncing(false);
+              }
+            }}
+            disabled={isSyncing}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-white hover:bg-zinc-50 text-zinc-700 border border-zinc-300 transition flex items-center gap-2 cursor-pointer shadow-2xs"
+            title="Fetch latest customer orders from server"
+          >
+            <RefreshCw className={`w-4 h-4 text-[#748C48] ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>{isSyncing ? 'Syncing...' : 'Sync Live Orders'}</span>
+          </button>
 
           <button
             onClick={handleExportCSV}

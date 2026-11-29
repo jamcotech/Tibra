@@ -1,6 +1,29 @@
-import type { ApiRequest, ApiResponse, OrderRecord, ReminderDeliveryLog } from './_lib/types';
-import { db } from './_lib/db';
-import { formatPKTDateTime } from './_lib/security';
+import fs from 'fs';
+import path from 'path';
+
+function getStorageFilePath(): string {
+  try {
+    const localDir = path.resolve(process.cwd(), '.data');
+    if (fs.existsSync(path.join(localDir, 'tibra_orders.json'))) {
+      return path.join(localDir, 'tibra_orders.json');
+    }
+    return path.join('/tmp', 'tibra_orders.json');
+  } catch {
+    return path.join('/tmp', 'tibra_orders.json');
+  }
+}
+
+function loadOrdersFromDisk(): any[] {
+  try {
+    const filePath = getStorageFilePath();
+    if (fs.existsSync(filePath)) {
+      const content = fs.readFileSync(filePath, 'utf-8');
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {}
+  return [];
+}
 
 async function parseRequestBody(req: any): Promise<any> {
   if (req.body) {
@@ -58,7 +81,7 @@ function generateReorderToken(orderId: string, phone: string, name: string): str
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
-export default async function handler(req: ApiRequest, res: ApiResponse) {
+export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
@@ -68,12 +91,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   try {
-    const allOrders = await db.getOrders();
+    const allOrders = loadOrdersFromDisk();
     const now = new Date();
     const isQuiet = isWithinPktQuietHours(now);
 
     // Group orders by normalized phone
-    const ordersByPhone = new Map<string, OrderRecord[]>();
+    const ordersByPhone = new Map<string, any[]>();
     allOrders.forEach(o => {
       const norm = normalizePhone(o.customerPhone);
       if (!ordersByPhone.has(norm)) ordersByPhone.set(norm, []);
@@ -143,7 +166,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     if (req.method === 'GET') {
       return res.status(200).json({
         success: true,
-        serverTimePkt: formatPKTDateTime(now),
+        serverTimePkt: now.toLocaleString('en-US', { timeZone: 'Asia/Karachi' }),
         isWithinPktQuietHours: isQuiet,
         quietHoursWindow: '10:00 AM – 8:00 PM PKT',
         totalEligibleCandidates: candidateJobs.length,

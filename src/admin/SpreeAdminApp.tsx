@@ -49,6 +49,16 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
   useEffect(() => {
     refreshAll();
 
+    // Immediately sync latest orders from server API
+    storeService.syncOrdersFromApi().then(() => {
+      refreshAll();
+    }).catch(err => console.warn('Could not sync orders on mount:', err));
+
+    // Periodic auto-sync every 12 seconds so new customer orders appear live
+    const syncInterval = setInterval(() => {
+      storeService.syncOrdersFromApi().catch(() => {});
+    }, 12000);
+
     const handleOrders = () => refreshAll();
     const handleProducts = () => refreshAll();
     const handleInventory = () => refreshAll();
@@ -61,6 +71,7 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
     window.addEventListener('purefix_inventory_updated', handleInventory);
 
     return () => {
+      clearInterval(syncInterval);
       window.removeEventListener('tibra_orders_updated', handleOrders);
       window.removeEventListener('tibra_products_updated', handleProducts);
       window.removeEventListener('tibra_inventory_updated', handleInventory);
