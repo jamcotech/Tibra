@@ -1136,6 +1136,43 @@ export const storeService = {
     return { success: true, message: 'Admin password changed successfully!' };
   },
 
+  resetAdminPasswordWithPhone(phone: string, newPass: string): { success: boolean; message: string } {
+    if (!phone || !phone.trim()) {
+      return { success: false, message: 'Please enter your registered mobile number.' };
+    }
+    if (!newPass || newPass.trim().length < 6) {
+      return { success: false, message: 'New password must be at least 6 characters long.' };
+    }
+
+    // Normalize phone numbers to digits only for flexible matching
+    const cleanInputPhone = phone.replace(/\D/g, '');
+    const sender = this.getSenderSettings();
+    const allowedPhones = [
+      '03337221377',
+      '923337221377',
+      '3337221377',
+      sender.officialPhone ? sender.officialPhone.replace(/\D/g, '') : '',
+      sender.whatsappNumber ? sender.whatsappNumber.replace(/\D/g, '') : '',
+    ].filter(Boolean);
+
+    const isMatch = allowedPhones.some(p => p.endsWith(cleanInputPhone) || cleanInputPhone.endsWith(p));
+
+    if (!isMatch) {
+      return {
+        success: false,
+        message: 'This mobile number is not registered. Please enter your verified admin phone number.'
+      };
+    }
+
+    const creds = this.getAdminCredentials();
+    creds.passwordHash = newPass.trim();
+    localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(creds));
+    return {
+      success: true,
+      message: 'Password successfully reset! You can now sign in with your new password.'
+    };
+  },
+
   isAuthenticated(): boolean {
     return localStorage.getItem(STORAGE_KEYS.AUTH) === 'true';
   },
