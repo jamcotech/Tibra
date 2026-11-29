@@ -590,7 +590,17 @@ export const storeService = {
     try {
       const parsed: Order[] = JSON.parse(data);
       let needsSave = false;
-      const cleaned = parsed.map(order => {
+      const PURGE_UNWANTED_ORDERS = new Set(['TN-2026-8195', 'TN-2026-3178']);
+      
+      const filtered = parsed.filter(order => {
+        if (PURGE_UNWANTED_ORDERS.has(order.orderNumber)) {
+          needsSave = true;
+          return false;
+        }
+        return true;
+      });
+
+      const cleaned = filtered.map(order => {
         if (order.statusHistory && Array.isArray(order.statusHistory)) {
           const deduplicated = cleanStatusHistory(order.statusHistory);
           if (deduplicated.length !== order.statusHistory.length) {
@@ -1058,15 +1068,21 @@ export const storeService = {
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.orders)) {
+          const PURGE_UNWANTED = new Set(['TN-2026-8195', 'TN-2026-3178']);
           const current = this.getOrders();
           const mergedMap = new Map<string, Order>();
-          data.orders.forEach((o: Order) => mergedMap.set(o.id || o.orderNumber, { ...o, serverSynced: true }));
+          data.orders.forEach((o: Order) => {
+            if (!PURGE_UNWANTED.has(o.orderNumber)) {
+              mergedMap.set(o.id || o.orderNumber, { ...o, serverSynced: true });
+            }
+          });
           current.forEach(o => {
+            if (PURGE_UNWANTED.has(o.orderNumber)) return;
             if (!mergedMap.has(o.id) && !mergedMap.has(o.orderNumber)) {
               mergedMap.set(o.id, o);
             }
           });
-          const merged = Array.from(mergedMap.values());
+          const merged = Array.from(mergedMap.values()).filter(o => !PURGE_UNWANTED.has(o.orderNumber));
           localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(merged));
           this.syncStatusMeta = {
             isConnected: true,
