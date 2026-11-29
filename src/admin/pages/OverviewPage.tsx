@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   DollarSign,
   ShoppingCart,
@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { Order, StoreInventory, SalesAnalytics } from '../../types/ecommerce';
 import type { AdminTab } from '../components/AdminLayout';
+import { ScreenHorizontalScrollbar } from '../components/ScreenHorizontalScrollbar';
 
 interface OverviewPageProps {
   analytics: SalesAnalytics;
@@ -38,6 +39,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   onNavigateTab,
   onOpenOrderModal,
 }) => {
+  const recentOrdersRef = useRef<HTMLDivElement>(null);
   const recentOrders = orders.slice(0, 5);
   const lowStockItems = inventory.filter((item) => item.stock <= item.threshold);
 
@@ -495,8 +497,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </button>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div ref={recentOrdersRef} className="overflow-x-auto custom-horizontal-scrollbar">
+          <table className="w-full text-left border-collapse min-w-[900px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/70">
                 <th className="py-3 px-6">Order #</th>
@@ -571,6 +573,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Screen-Fixed Bottom Horizontal Scrollbar */}
+      <ScreenHorizontalScrollbar targetRef={recentOrdersRef} />
     </div>
   );
 };

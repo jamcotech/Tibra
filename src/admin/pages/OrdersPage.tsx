@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   Search,
   Download,
@@ -36,6 +36,7 @@ import {
   printOrderSlip,
   printBulkOrderSlips
 } from '../../services/pdfSlipService';
+import { ScreenHorizontalScrollbar } from '../components/ScreenHorizontalScrollbar';
 
 interface OrdersPageProps {
   orders: Order[];
@@ -88,6 +89,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
+  const ordersTableRef = useRef<HTMLDivElement>(null);
 
   // Modal State
   const [detailOrder, setDetailOrder] = useState<Order | null>(selectedOrderForModal || null);
@@ -1114,8 +1116,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
       {/* Orders Table */}
       <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div ref={ordersTableRef} className="overflow-x-auto custom-horizontal-scrollbar">
+          <table className="w-full text-left border-collapse min-w-[1150px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/80">
                 <th className="py-3.5 px-4 w-10">
@@ -1275,6 +1277,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Screen-Fixed Bottom Horizontal Scrollbar */}
+      <ScreenHorizontalScrollbar targetRef={ordersTableRef} />
 
       {/* Order Detail & Management Modal */}
       {detailOrder && (

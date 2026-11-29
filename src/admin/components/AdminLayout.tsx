@@ -241,7 +241,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </header>
 
           {/* Page View Body */}
-          <main className="p-6 lg:p-8 flex-1 bg-[#F8F9FA]">
+          <main className="p-6 lg:p-8 flex-1 bg-[#F8F9FA] pb-16">
             {children}
           </main>
         </div>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Plus,
   Minus,
@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import type { StoreInventory } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
+import { ScreenHorizontalScrollbar } from '../components/ScreenHorizontalScrollbar';
 
 interface InventoryPageProps {
   inventory: StoreInventory[];
@@ -18,6 +19,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
   inventory,
   onRefresh
 }) => {
+  const inventoryTableRef = useRef<HTMLDivElement>(null);
   const [selectedItem, setSelectedItem] = useState<StoreInventory | null>(null);
   const [adjustmentQty, setAdjustmentQty] = useState<number>(10);
   const [threshold, setThreshold] = useState<number>(10);
@@ -125,8 +127,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
         <div className="p-4 border-b border-zinc-200 bg-zinc-50/80">
           <h2 className="text-sm font-semibold text-[#252E15] font-serif">Central Warehouse Stock Ledger</h2>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+        <div ref={inventoryTableRef} className="overflow-x-auto custom-horizontal-scrollbar">
+          <table className="w-full text-left border-collapse text-xs min-w-[750px]">
             <thead>
               <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50">
                 <th className="py-3 px-6">SKU</th>
@@ -173,6 +175,9 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Screen-Fixed Bottom Horizontal Scrollbar */}
+      <ScreenHorizontalScrollbar targetRef={inventoryTableRef} />
 
       {/* Adjust Stock Modal */}
       {selectedItem && (
