@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Search,
   Download,
@@ -26,9 +26,7 @@ import {
   Smartphone,
   HelpCircle,
   Compass,
-  Sparkles,
-  ChevronLeft,
-  ChevronRight
+  Sparkles
 } from 'lucide-react';
 import type { Order, OrderStatus } from '../../types/ecommerce';
 import { storeService, canTransitionStatus, cleanStatusHistory } from '../../services/storeService';
@@ -91,14 +89,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
 
-  // Synchronized Horizontal Scrollbar State & Refs
-  const tableScrollRef = useRef<HTMLDivElement>(null);
-  const proxyScrollRef = useRef<HTMLDivElement>(null);
-  const isSyncingScrollRef = useRef(false);
-  const [tableScrollWidth, setTableScrollWidth] = useState(0);
-  const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
-  const [scrollProgress, setScrollProgress] = useState(0);
-
   // Modal State
   const [detailOrder, setDetailOrder] = useState<Order | null>(selectedOrderForModal || null);
   const [editingStatus, setEditingStatus] = useState<OrderStatus>('pending');
@@ -121,7 +111,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const senderSettings = storeService.getSenderSettings();
 
   // Sync modal when selectedOrderForModal changes
-  useEffect(() => {
+  React.useEffect(() => {
     if (selectedOrderForModal) {
       openModal(selectedOrderForModal);
     }
@@ -444,87 +434,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
   }, [orders, activeStatusTab, paymentFilter, sourceFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
-
-  // Measure table width & overflow on mount, window resize, orders filter change
-  useEffect(() => {
-    const tableEl = tableScrollRef.current;
-    if (!tableEl) return;
-
-    const updateDimensions = () => {
-      const sw = tableEl.scrollWidth;
-      const cw = tableEl.clientWidth;
-      setTableScrollWidth(sw);
-      setHasHorizontalOverflow(sw > cw + 4);
-
-      const maxScroll = sw - cw;
-      if (maxScroll > 0) {
-        setScrollProgress(Math.min(100, Math.max(0, Math.round((tableEl.scrollLeft / maxScroll) * 100))));
-      } else {
-        setScrollProgress(0);
-      }
-    };
-
-    // Initial measure
-    updateDimensions();
-
-    const resizeObserver = new ResizeObserver(() => {
-      updateDimensions();
-    });
-    resizeObserver.observe(tableEl);
-
-    window.addEventListener('resize', updateDimensions);
-
-    return () => {
-      resizeObserver.disconnect();
-      window.removeEventListener('resize', updateDimensions);
-    };
-  }, [filteredOrders, orders]);
-
-  // Synchronize: Table -> Bottom Proxy
-  const handleTableScroll = () => {
-    if (isSyncingScrollRef.current) return;
-    const tableEl = tableScrollRef.current;
-    const proxyEl = proxyScrollRef.current;
-    if (!tableEl || !proxyEl) return;
-
-    isSyncingScrollRef.current = true;
-    proxyEl.scrollLeft = tableEl.scrollLeft;
-
-    const maxScroll = tableEl.scrollWidth - tableEl.clientWidth;
-    if (maxScroll > 0) {
-      setScrollProgress(Math.min(100, Math.max(0, Math.round((tableEl.scrollLeft / maxScroll) * 100))));
-    }
-
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
-  };
-
-  // Synchronize: Bottom Proxy -> Table
-  const handleProxyScroll = () => {
-    if (isSyncingScrollRef.current) return;
-    const tableEl = tableScrollRef.current;
-    const proxyEl = proxyScrollRef.current;
-    if (!tableEl || !proxyEl) return;
-
-    isSyncingScrollRef.current = true;
-    tableEl.scrollLeft = proxyEl.scrollLeft;
-
-    const maxScroll = tableEl.scrollWidth - tableEl.clientWidth;
-    if (maxScroll > 0) {
-      setScrollProgress(Math.min(100, Math.max(0, Math.round((proxyEl.scrollLeft / maxScroll) * 100))));
-    }
-
-    requestAnimationFrame(() => {
-      isSyncingScrollRef.current = false;
-    });
-  };
-
-  const scrollTableBy = (delta: number) => {
-    const tableEl = tableScrollRef.current;
-    if (!tableEl) return;
-    tableEl.scrollBy({ left: delta, behavior: 'smooth' });
-  };
 
   // Bulk Selection Handlers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1203,17 +1112,12 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         </div>
       </div>
 
-      {/* Orders Table Container */}
-      <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm flex flex-col relative">
-        {/* Table Viewport with vertical & horizontal scrolling */}
-        <div
-          ref={tableScrollRef}
-          onScroll={handleTableScroll}
-          className="overflow-x-auto overflow-y-auto max-h-[620px] focus:outline-none custom-horizontal-scrollbar"
-        >
-          <table className="w-full text-left border-collapse min-w-[1150px]">
-            <thead className="sticky top-0 z-10 bg-zinc-50/95 backdrop-blur-xs shadow-2xs">
-              <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+      {/* Orders Table */}
+      <div className="bg-white border border-zinc-200 rounded-2xl overflow-hidden shadow-sm">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500 bg-zinc-50/80">
                 <th className="py-3.5 px-4 w-10">
                   <input
                     type="checkbox"
@@ -1370,43 +1274,6 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             </tbody>
           </table>
         </div>
-
-        {/* Dedicated Always-Visible Sticky Horizontal Scrollbar */}
-        {hasHorizontalOverflow && (
-          <div className="sticky bottom-0 z-20 bg-white/95 backdrop-blur-xs border-t border-zinc-200 px-4 py-2 flex items-center gap-3 shadow-md select-none">
-            <button
-              type="button"
-              onClick={() => scrollTableBy(-250)}
-              className="p-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-600 transition shadow-2xs cursor-pointer shrink-0"
-              title="Scroll Left"
-            >
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-
-            <div
-              ref={proxyScrollRef}
-              onScroll={handleProxyScroll}
-              className="flex-1 overflow-x-auto h-3.5 custom-horizontal-scrollbar cursor-pointer"
-              title="Drag left/right to scroll order columns"
-            >
-              <div style={{ width: `${tableScrollWidth}px`, height: '1px' }} />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => scrollTableBy(250)}
-              className="p-1 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-600 transition shadow-2xs cursor-pointer shrink-0"
-              title="Scroll Right"
-            >
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-
-            <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-semibold text-zinc-500 font-mono shrink-0 bg-zinc-50 px-2 py-0.5 rounded border border-zinc-200">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#748C48]"></span>
-              <span>{scrollProgress}% scrolled</span>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Order Detail & Management Modal */}
