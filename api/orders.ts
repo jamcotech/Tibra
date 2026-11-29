@@ -2,6 +2,34 @@ import type { ApiRequest, ApiResponse } from './_lib/types';
 import { db } from './_lib/db';
 import { formatPKTDateTime } from './_lib/security';
 
+async function parseRequestBody(req: any): Promise<any> {
+  if (req.body) {
+    if (typeof req.body === 'string') {
+      try {
+        return JSON.parse(req.body);
+      } catch {
+        return {};
+      }
+    }
+    return req.body;
+  }
+  return new Promise((resolve) => {
+    let data = '';
+    if (typeof req.on !== 'function') {
+      return resolve({});
+    }
+    req.on('data', (chunk: any) => { data += chunk; });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        resolve({});
+      }
+    });
+    req.on('error', () => resolve({}));
+  });
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -31,7 +59,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     if (req.method === 'POST') {
-      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const body = (await parseRequestBody(req)) || {};
       if (!body.customerName || !body.customerPhone || !body.items || !body.items.length) {
         return res.status(400).json({
           success: false,
@@ -57,7 +85,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     if (req.method === 'PUT' || req.method === 'PATCH') {
-      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+      const body = (await parseRequestBody(req)) || {};
       const id = body.id || req.query.id;
       if (!id || typeof id !== 'string') {
         return res.status(400).json({ success: false, error: 'Order ID is required' });
