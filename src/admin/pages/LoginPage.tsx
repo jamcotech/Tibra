@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, Mail, ArrowRight, AlertCircle, Sparkles, Phone, CheckCircle, ArrowLeft } from 'lucide-react';
+import { ShieldCheck, Lock, Mail, ArrowRight, AlertCircle, Sparkles, Phone, CheckCircle, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { storeService } from '../../services/storeService';
 
 interface LoginPageProps {
@@ -11,9 +11,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
   const [mode, setMode] = useState<'login' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [resetPhone, setResetPhone] = useState('');
   const [resetNewPass, setResetNewPass] = useState('');
+  const [showResetNewPass, setShowResetNewPass] = useState(false);
   const [resetConfirmPass, setResetConfirmPass] = useState('');
+  const [showResetConfirmPass, setShowResetConfirmPass] = useState(false);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -153,13 +156,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                 <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     placeholder="Enter your password"
-                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
+                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-11 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                    tabIndex={-1}
+                    title={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -193,7 +205,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                     value={resetPhone}
                     onChange={(e) => setResetPhone(e.target.value)}
                     required
-                    placeholder="e.g. 0333 7221377"
+                    placeholder="Enter registered mobile number"
                     className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                   />
                 </div>
@@ -209,13 +221,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                 <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showResetNewPass ? 'text' : 'password'}
                     value={resetNewPass}
                     onChange={(e) => setResetNewPass(e.target.value)}
                     required
                     placeholder="Enter new password (min. 6 chars)"
-                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
+                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-11 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetNewPass(!showResetNewPass)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                    tabIndex={-1}
+                    title={showResetNewPass ? "Hide password" : "Show password"}
+                  >
+                    {showResetNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 
@@ -226,13 +247,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
                 <div className="relative">
                   <Lock className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
-                    type="password"
+                    type={showResetConfirmPass ? 'text' : 'password'}
                     value={resetConfirmPass}
                     onChange={(e) => setResetConfirmPass(e.target.value)}
                     required
                     placeholder="Re-enter new password"
-                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-4 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
+                    className="w-full bg-zinc-50 border border-zinc-300 focus:border-[#748C48] focus:bg-white focus:ring-1 focus:ring-[#748C48] rounded-xl pl-10 pr-11 py-2.5 text-sm text-zinc-900 placeholder-zinc-400 outline-none transition"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetConfirmPass(!showResetConfirmPass)}
+                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                    tabIndex={-1}
+                    title={showResetConfirmPass ? "Hide password" : "Show password"}
+                  >
+                    {showResetConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
 

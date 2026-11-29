@@ -103,7 +103,7 @@ const DEFAULT_SETTINGS: StoreSettings = {
 const DEFAULT_ADMIN: AdminUser = {
   id: 'usr-admin-1',
   name: 'Store Administrator',
-  email: 'admin@tibranaturals.com',
+  email: 'tibranaturals@gmail.com',
   role: 'Store Administrator & Owner',
 };
 
@@ -1109,17 +1109,22 @@ export const storeService = {
 
   // AUTHENTICATION & ADMIN CREDENTIALS
   getAdminCredentials(): { email: string; passwordHash: string } {
-    if (typeof window === 'undefined') return { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+    if (typeof window === 'undefined') return { email: 'tibranaturals@gmail.com', passwordHash: 'admin123' };
     const saved = localStorage.getItem(STORAGE_KEYS.ADMIN_CREDENTIALS);
     if (!saved) {
-      const defaultCreds = { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+      const defaultCreds = { email: 'tibranaturals@gmail.com', passwordHash: 'admin123' };
       localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(defaultCreds));
       return defaultCreds;
     }
     try {
-      return JSON.parse(saved);
+      const parsed = JSON.parse(saved);
+      if (!parsed.email || parsed.email.includes('admin@tibranaturals.com')) {
+        parsed.email = 'tibranaturals@gmail.com';
+        localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(parsed));
+      }
+      return parsed;
     } catch {
-      return { email: 'admin@tibranaturals.com', passwordHash: 'admin123' };
+      return { email: 'tibranaturals@gmail.com', passwordHash: 'admin123' };
     }
   },
 
@@ -1148,9 +1153,9 @@ export const storeService = {
     const cleanInputPhone = phone.replace(/\D/g, '');
     const sender = this.getSenderSettings();
     const allowedPhones = [
-      '03337221377',
-      '923337221377',
-      '3337221377',
+      '03337221552',
+      '923337221552',
+      '3337221552',
       sender.officialPhone ? sender.officialPhone.replace(/\D/g, '') : '',
       sender.whatsappNumber ? sender.whatsappNumber.replace(/\D/g, '') : '',
     ].filter(Boolean);
@@ -1165,6 +1170,7 @@ export const storeService = {
     }
 
     const creds = this.getAdminCredentials();
+    creds.email = 'tibranaturals@gmail.com';
     creds.passwordHash = newPass.trim();
     localStorage.setItem(STORAGE_KEYS.ADMIN_CREDENTIALS, JSON.stringify(creds));
     return {
@@ -1184,6 +1190,7 @@ export const storeService = {
     // Check against configured admin credentials
     const validEmails = [
       creds.email.toLowerCase(),
+      'tibranaturals@gmail.com',
       'admin@tibranaturals.com',
       'admin@tibranatural.com',
       'admin@purefix.com'

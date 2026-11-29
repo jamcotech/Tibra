@@ -7,7 +7,9 @@ import {
   FileText,
   Lock,
   ShieldCheck,
-  AlertCircle
+  AlertCircle,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import type { StoreSettings, SenderSettings } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
@@ -19,8 +21,11 @@ export const SettingsPage: React.FC = () => {
 
   // Password Change State
   const [currentPassword, setCurrentPassword] = useState('');
+  const [showCurrentPass, setShowCurrentPass] = useState(false);
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPass, setShowNewPass] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showConfirmPass, setShowConfirmPass] = useState(false);
   const [passwordMsg, setPasswordMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handlePasswordChange = (e: React.FormEvent) => {
@@ -293,39 +298,72 @@ export const SettingsPage: React.FC = () => {
               <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
                 Current Password
               </label>
-              <input
-                type="password"
-                value={currentPassword}
-                onChange={(e) => setCurrentPassword(e.target.value)}
-                placeholder="Enter current password"
-                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
-              />
+              <div className="relative">
+                <input
+                  type={showCurrentPass ? 'text' : 'password'}
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Enter current password"
+                  className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl pl-3 pr-10 py-2 text-zinc-900 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPass(!showCurrentPass)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                  tabIndex={-1}
+                  title={showCurrentPass ? "Hide password" : "Show password"}
+                >
+                  {showCurrentPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
                 New Password
               </label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Enter new password (min. 6 chars)"
-                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
-              />
+              <div className="relative">
+                <input
+                  type={showNewPass ? 'text' : 'password'}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password (min. 6 chars)"
+                  className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl pl-3 pr-10 py-2 text-zinc-900 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPass(!showNewPass)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                  tabIndex={-1}
+                  title={showNewPass ? "Hide password" : "Show password"}
+                >
+                  {showNewPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
 
             <div>
               <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
                 Confirm New Password
               </label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Re-enter new password"
-                className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl px-3 py-2 text-zinc-900 outline-none"
-              />
+              <div className="relative">
+                <input
+                  type={showConfirmPass ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter new password"
+                  className="w-full bg-zinc-50 border border-zinc-300 focus:bg-white focus:border-[#748C48] rounded-xl pl-3 pr-10 py-2 text-zinc-900 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPass(!showConfirmPass)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 transition cursor-pointer p-1"
+                  tabIndex={-1}
+                  title={showConfirmPass ? "Hide password" : "Show password"}
+                >
+                  {showConfirmPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
             </div>
           </div>
 
