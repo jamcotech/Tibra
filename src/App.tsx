@@ -42,19 +42,19 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 }
 
-// Code-split below-the-fold homepage sections to drastically minimize initial JavaScript execution & TBT
-const ProductAnatomySection = lazy(() => import('./components/ProductAnatomySection').then(m => ({ default: m.ProductAnatomySection })));
-const IngredientsSection = lazy(() => import('./components/IngredientsSection').then(m => ({ default: m.IngredientsSection })));
-const BenefitsTargetSection = lazy(() => import('./components/BenefitsTargetSection').then(m => ({ default: m.BenefitsTargetSection })));
-const PackagingShowcaseSection = lazy(() => import('./components/PackagingShowcaseSection').then(m => ({ default: m.PackagingShowcaseSection })));
-const RitualUsageSection = lazy(() => import('./components/RitualUsageSection').then(m => ({ default: m.RitualUsageSection })));
-const BrandStorySection = lazy(() => import('./components/BrandStorySection').then(m => ({ default: m.BrandStorySection })));
-const CustomerReviewsSection = lazy(() => import('./components/CustomerReviewsSection').then(m => ({ default: m.CustomerReviewsSection })));
-const LatestBlogSection = lazy(() => import('./components/LatestBlogSection').then(m => ({ default: m.LatestBlogSection })));
-const FAQSection = lazy(() => import('./components/FAQSection').then(m => ({ default: m.FAQSection })));
-const FinalCtaSection = lazy(() => import('./components/FinalCtaSection').then(m => ({ default: m.FinalCtaSection })));
-const OrderInquiryModal = lazy(() => import('./components/OrderInquiryModal').then(m => ({ default: m.OrderInquiryModal })));
-const WriteReviewModal = lazy(() => import('./components/WriteReviewModal').then(m => ({ default: m.WriteReviewModal })));
+// Homepage sections imported statically for zero chunk mismatch and instant stable hydration
+import { ProductAnatomySection } from './components/ProductAnatomySection';
+import { IngredientsSection } from './components/IngredientsSection';
+import { BenefitsTargetSection } from './components/BenefitsTargetSection';
+import { PackagingShowcaseSection } from './components/PackagingShowcaseSection';
+import { RitualUsageSection } from './components/RitualUsageSection';
+import { BrandStorySection } from './components/BrandStorySection';
+import { CustomerReviewsSection } from './components/CustomerReviewsSection';
+import { LatestBlogSection } from './components/LatestBlogSection';
+import { FAQSection } from './components/FAQSection';
+import { FinalCtaSection } from './components/FinalCtaSection';
+import { OrderInquiryModal } from './components/OrderInquiryModal';
+import { WriteReviewModal } from './components/WriteReviewModal';
 
 // Lazy-loaded routes to minimize initial JavaScript bundle execution and optimize LCP/FID/TBT
 const SpreeAdminApp = lazy(() => import('./admin/SpreeAdminApp').then(m => ({ default: m.SpreeAdminApp })));
@@ -163,40 +163,35 @@ function ShopAppContent() {
             {/* Section 1: Cinematic Hero Reveal with High-Priority LCP Image */}
             <HeroSection onOpenOrderModal={handleOpenOrderModal} />
 
-            {/* Below-the-fold sections wrapped in Suspense for zero main-thread blocking on initial paint */}
-            <ErrorBoundary>
-              <Suspense fallback={null}>
-                {/* Section 2: 3D Product Anatomy & Motion */}
-                <ProductAnatomySection />
+            {/* Section 2: 3D Product Anatomy & Motion */}
+            <ProductAnatomySection />
 
-                {/* Section 3: Verified Botanical Ingredients */}
-                <IngredientsSection />
+            {/* Section 3: Verified Botanical Ingredients */}
+            <IngredientsSection />
 
-                {/* Section 4: Target Relief Areas & Verified Benefits */}
-                <BenefitsTargetSection />
+            {/* Section 4: Target Relief Areas & Verified Benefits */}
+            <BenefitsTargetSection />
 
-                {/* Section 5: Your Everyday Botanical Ritual Showcase & Order CTA */}
-                <FinalCtaSection onOpenOrderModal={handleOpenOrderModal} />
+            {/* Section 5: Your Everyday Botanical Ritual Showcase & Order CTA */}
+            <FinalCtaSection onOpenOrderModal={handleOpenOrderModal} />
 
-                {/* Section 6: Official Box & Bottle Packaging Showcase */}
-                <PackagingShowcaseSection />
+            {/* Section 6: Official Box & Bottle Packaging Showcase */}
+            <PackagingShowcaseSection />
 
-                {/* Section 7: The Daily Application Ritual */}
-                <RitualUsageSection />
+            {/* Section 7: The Daily Application Ritual */}
+            <RitualUsageSection />
 
-                {/* Section 8: TIBRA NATURALS Brand Heritage */}
-                <BrandStorySection />
+            {/* Section 8: TIBRA NATURALS Brand Heritage */}
+            <BrandStorySection />
 
-                {/* Section 9: Real Customer Reviews & Feedback Slider (Marquee Left-to-Right) */}
-                <CustomerReviewsSection onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)} />
+            {/* Section 9: Real Customer Reviews & Feedback Slider (Marquee Left-to-Right) */}
+            <CustomerReviewsSection onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)} />
 
-                {/* Section 10: Latest from Our Blog Preview */}
-                <LatestBlogSection />
+            {/* Section 10: Latest from Our Blog Preview */}
+            <LatestBlogSection />
 
-                {/* Section 10: Frequently Asked Questions */}
-                <FAQSection />
-              </Suspense>
-            </ErrorBoundary>
+            {/* Section 11: Frequently Asked Questions */}
+            <FAQSection />
           </>
         )}
 
