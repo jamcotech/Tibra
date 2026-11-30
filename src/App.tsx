@@ -117,10 +117,7 @@ function ShopAppContent() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#252E15] flex flex-col selection:bg-[#748C48] selection:text-white">
       {/* Navigation */}
-      <Navbar
-        onOpenOrderModal={handleOpenOrderModal}
-        onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)}
-      />
+      <Navbar onOpenOrderModal={handleOpenOrderModal} />
 
       {/* Main Content Router */}
       <main className="flex-1">
