@@ -2,11 +2,9 @@ import React, { useState } from 'react';
 import {
   X,
   Star,
-  ShieldCheck,
   CheckCircle,
   AlertCircle,
   Send,
-  Lock,
   Sparkles
 } from 'lucide-react';
 import { reviewService } from '../services/reviewService';
@@ -25,11 +23,9 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
   defaultProductName = 'TIBRA NATURALS Pain Relief Oil (30 ML)'
 }) => {
   const [customerName, setCustomerName] = useState('');
-  const [email, setEmail] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [hoverRating, setHoverRating] = useState<number | null>(null);
-  const [reviewTitle, setReviewTitle] = useState('');
-  const [reviewDescription, setReviewDescription] = useState('');
+  const [reviewText, setReviewText] = useState('');
   const [productId] = useState(defaultProductId);
   const [productName] = useState(defaultProductName);
 
@@ -62,23 +58,13 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
       return;
     }
 
-    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setErrorMessage('Please enter a valid email address.');
-      return;
-    }
-
     if (!rating || rating < 1 || rating > 5) {
       setErrorMessage('Please select a star rating from 1 to 5.');
       return;
     }
 
-    if (!reviewTitle.trim() || reviewTitle.trim().length < 3) {
-      setErrorMessage('Please enter a short headline for your review.');
-      return;
-    }
-
-    if (!reviewDescription.trim() || reviewDescription.trim().length < 10) {
-      setErrorMessage('Please share a few words about your experience (minimum 10 characters).');
+    if (!reviewText.trim() || reviewText.trim().length < 5) {
+      setErrorMessage('Please write your review (minimum 5 characters).');
       return;
     }
 
@@ -87,10 +73,9 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
     try {
       const res = await reviewService.submitReview({
         customerName: customerName.trim(),
-        email: email.trim().toLowerCase(),
         rating,
-        reviewTitle: reviewTitle.trim(),
-        reviewDescription: reviewDescription.trim(),
+        reviewDescription: reviewText.trim(),
+        reviewTitle: reviewText.trim().length > 60 ? reviewText.trim().slice(0, 57) + '...' : reviewText.trim(),
         productId,
         productName,
         honeypot
@@ -110,10 +95,8 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
 
   const handleResetAndClose = () => {
     setCustomerName('');
-    setEmail('');
     setRating(5);
-    setReviewTitle('');
-    setReviewDescription('');
+    setReviewText('');
     setIsSubmitted(false);
     setErrorMessage(null);
     onClose();
@@ -158,10 +141,9 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
                 {[1, 2, 3, 4, 5].map(s => (
                   <Star key={s} className={`w-3.5 h-3.5 ${s <= rating ? 'fill-amber-400' : 'text-stone-300'}`} />
                 ))}
-                <span className="text-botanical-900 font-bold ml-1">"{reviewTitle}"</span>
               </div>
-              <p className="text-[11px] text-botanical-600 line-clamp-2 italic">
-                "{reviewDescription}"
+              <p className="text-[11px] text-botanical-600 line-clamp-3 italic">
+                "{reviewText}"
               </p>
             </div>
 
@@ -241,77 +223,34 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
                 </div>
               </div>
 
-              {/* Customer Name & Email */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-1">
-                    Your Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Tariq Mehmood"
-                    value={customerName}
-                    onChange={e => setCustomerName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-1">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="e.g. tariq@gmail.com"
-                    value={email}
-                    onChange={e => setEmail(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition"
-                  />
-                </div>
-              </div>
-
-              {/* Privacy Notice */}
-              <div className="flex items-center gap-1.5 text-[10px] text-botanical-500">
-                <Lock className="w-3 h-3 text-[#748C48] shrink-0" />
-                <span>Your email address will remain strictly confidential and will never be published.</span>
-              </div>
-
-              {/* Review Title */}
+              {/* Customer Name (Mandatory) */}
               <div>
                 <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-1">
-                  Headline / Title <span className="text-rose-500">*</span>
+                  Your Name <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Noticeable comfort in knee stiffness after 5 days"
-                  value={reviewTitle}
-                  onChange={e => setReviewTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition"
+                  placeholder="e.g. Tariq Mehmood"
+                  value={customerName}
+                  onChange={e => setCustomerName(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition"
                 />
               </div>
 
-              {/* Review Description */}
+              {/* Single Review Box with heading "Write here your review" */}
               <div>
                 <label className="block text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-botanical-900 mb-1">
-                  Detailed Experience <span className="text-rose-500">*</span>
+                  Write here your review <span className="text-rose-500">*</span>
                 </label>
                 <textarea
                   required
-                  rows={3}
-                  placeholder="Describe how you use the oil, sensation upon massage, and how it supported your joints or active lifestyle..."
-                  value={reviewDescription}
-                  onChange={e => setReviewDescription(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition resize-none"
+                  rows={4}
+                  placeholder="Write your review here... Share how TIBRA NATURALS Pain Relief Oil helped your joints, mobility, or everyday comfort."
+                  value={reviewText}
+                  onChange={e => setReviewText(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-cream-300 focus:border-[#748C48] focus:ring-1.5 focus:ring-[#748C48]/30 text-xs bg-white outline-none transition resize-none"
                 />
-              </div>
-
-              {/* Verified Buyer Note */}
-              <div className="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 flex items-center gap-2 text-[10px] text-emerald-800">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Reviews matched with delivered website orders receive an automatic <strong>Verified Buyer</strong> badge.</span>
               </div>
 
               {/* Submit Button */}

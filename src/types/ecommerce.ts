@@ -508,11 +508,11 @@ export interface CustomerReview {
 
 export interface ReviewSubmission {
   customerName: string;
-  email: string;
+  email?: string;
   productId?: string;
   productName?: string;
   rating: number;
-  reviewTitle: string;
+  reviewTitle?: string;
   reviewDescription: string;
   imageUrl?: string;
   honeypot?: string;

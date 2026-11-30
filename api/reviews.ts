@@ -60,6 +60,14 @@ async function getPgClient() {
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_reviews_created ON tibra_reviews(created_at DESC);`;
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_reviews_rating ON tibra_reviews(rating);`;
 
+      // Relax constraints so email and separate title are optional
+      try {
+        await sql`ALTER TABLE tibra_reviews ALTER COLUMN email DROP NOT NULL;`;
+        await sql`ALTER TABLE tibra_reviews ALTER COLUMN review_title DROP NOT NULL;`;
+      } catch (alterErr) {
+        // Ignore if already dropped
+      }
+
       isSchemaEnsured = true;
     } catch (schemaErr) {
       console.error('[Neon Reviews Schema Initialization Error]', schemaErr);
@@ -315,10 +323,17 @@ export default async function handler(req: IncomingMessage & { query?: any; body
 
       // 2. Validate required inputs
       const customerName = sanitizeInput(body.customerName || '');
-      const email = String(body.email || '').trim().toLowerCase();
+      const email = body.email ? String(body.email).trim().toLowerCase() : '';
       const rating = Number(body.rating);
-      const reviewTitle = sanitizeInput(body.reviewTitle || '');
-      const reviewDescription = sanitizeInput(body.reviewDescription || '');
+      const reviewDescription = sanitizeInput(body.reviewDescription || body.reviewText || '');
+      let reviewTitle = sanitizeInput(body.reviewTitle || '');
+      if (!reviewTitle && reviewDescription) {
+        reviewTitle = reviewDescription.length > 60
+          ? reviewDescription.slice(0, 57) + '...'
+          : reviewDescription;
+      }
+      if (!reviewTitle) reviewTitle = 'Customer Review';
+
       const productId = body.productId ? String(body.productId).trim() : 'tibra-natural-joint-oil-30ml';
       const productName = sanitizeInput(body.productName || 'TIBRA NATURALS Pain Relief Oil (30 ML)');
       const imageUrl = body.imageUrl ? String(body.imageUrl).trim() : null;
@@ -326,29 +341,27 @@ export default async function handler(req: IncomingMessage & { query?: any; body
       if (!customerName || customerName.length < 2) {
         return res.status(400).json({ success: false, error: 'Please provide your full name (minimum 2 characters).' });
       }
-      if (!email || !isValidEmail(email)) {
+      if (email && !isValidEmail(email)) {
         return res.status(400).json({ success: false, error: 'Please provide a valid email address.' });
       }
       if (!rating || isNaN(rating) || rating < 1 || rating > 5) {
         return res.status(400).json({ success: false, error: 'Rating must be an integer between 1 and 5 stars.' });
       }
-      if (!reviewTitle || reviewTitle.length < 3) {
-        return res.status(400).json({ success: false, error: 'Review title is required (minimum 3 characters).' });
-      }
-      if (!reviewDescription || reviewDescription.length < 10) {
-        return res.status(400).json({ success: false, error: 'Review description must be at least 10 characters.' });
+      if (!reviewDescription || reviewDescription.length < 5) {
+        return res.status(400).json({ success: false, error: 'Please write your review (minimum 5 characters).' });
       }
 
-      // 3. Rate limiting by email (max 1 review per 3 minutes)
+      // 3. Rate limiting (max 1 review per 60 seconds per customer)
+      const rateLimitKey = email || customerName.toLowerCase();
       const nowMs = Date.now();
-      const lastSubmit = submissionRateMap.get(email);
-      if (lastSubmit && nowMs - lastSubmit < 180000) {
+      const lastSubmit = submissionRateMap.get(rateLimitKey);
+      if (lastSubmit && nowMs - lastSubmit < 60000) {
         return res.status(429).json({
           success: false,
-          error: 'You have recently submitted a review. Please wait a few minutes before submitting another.'
+          error: 'You have recently submitted a review. Please wait a moment before submitting another.'
         });
       }
-      submissionRateMap.set(email, nowMs);
+      submissionRateMap.set(rateLimitKey, nowMs);
 
       // Clean up old rate map entries periodically
       if (submissionRateMap.size > 500) {
@@ -359,17 +372,19 @@ export default async function handler(req: IncomingMessage & { query?: any; body
 
       // 4. Check if customer is a verified buyer from tibra_orders
       let isVerified = false;
-      try {
-        const orderMatch = await sql`
-          SELECT id, status FROM tibra_orders 
-          WHERE LOWER(customer_email) = ${email} 
-          LIMIT 1;
-        `;
-        if (orderMatch && orderMatch.length > 0) {
-          isVerified = true;
+      if (email) {
+        try {
+          const orderMatch = await sql`
+            SELECT id, status FROM tibra_orders 
+            WHERE LOWER(customer_email) = ${email} 
+            LIMIT 1;
+          `;
+          if (orderMatch && orderMatch.length > 0) {
+            isVerified = true;
+          }
+        } catch (err) {
+          // Silently proceed if orders table check fails
         }
-      } catch (err) {
-        // Silently proceed if orders table check fails
       }
 
       const id = `rev-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;

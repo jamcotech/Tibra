@@ -260,10 +260,12 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
                         )}
                       </div>
 
-                      {/* Review Title */}
-                      <h4 className="text-sm sm:text-base font-bold text-botanical-950 font-serif leading-snug line-clamp-2">
-                        "{rev.reviewTitle}"
-                      </h4>
+                      {/* Review Title & Content */}
+                      {rev.reviewTitle && rev.reviewTitle !== rev.reviewDescription && !rev.reviewDescription.startsWith(rev.reviewTitle) && (
+                        <h4 className="text-sm sm:text-base font-bold text-botanical-950 font-serif leading-snug line-clamp-2">
+                          "{rev.reviewTitle}"
+                        </h4>
+                      )}
 
                       {/* Review Description */}
                       <p className="text-xs sm:text-[13px] text-botanical-700 leading-relaxed line-clamp-4 italic">

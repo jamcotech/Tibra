@@ -671,7 +671,7 @@ export const ReviewsPage: React.FC<ReviewsPageProps> = () => {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-zinc-900">{selectedReviewForModal.customerName}</h3>
-                  <span className="text-[11px] text-zinc-500 font-mono">{selectedReviewForModal.email}</span>
+                  <span className="text-[11px] text-zinc-500 font-mono">{selectedReviewForModal.email || 'Direct Website Customer'}</span>
                 </div>
               </div>
               <button
