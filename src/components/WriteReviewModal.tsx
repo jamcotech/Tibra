@@ -132,7 +132,7 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
                 Thank You, {customerName}!
               </h3>
               <p className="text-xs sm:text-sm text-botanical-700 max-w-sm mx-auto leading-relaxed">
-                Your authentic feedback means the world to our herbal formulation team. To prevent spam and maintain transparency, all customer reviews are approved before appearing publicly on our homepage.
+                Your authentic feedback means the world to our herbal formulation team. Thank you for taking the time to share your genuine experience with TIBRA NATURALS!
               </p>
             </div>
 
@@ -263,12 +263,12 @@ export const WriteReviewModal: React.FC<WriteReviewModalProps> = ({
                   {isSubmitting ? (
                     <>
                       <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                      <span>Submitting for Moderation...</span>
+                      <span>Submitting Your Review...</span>
                     </>
                   ) : (
                     <>
                       <Send className="w-3.5 h-3.5" />
-                      <span>Submit Review for Moderation</span>
+                      <span>Submit Your Review</span>
                     </>
                   )}
                 </button>
