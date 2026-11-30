@@ -57,6 +57,7 @@ export interface OrderRecord {
   whatsappResponseReceivedAt?: string;
   whatsappMessageId?: string;
   whatsappLastError?: string;
+  whatsappRetryCount?: number;
   whatsappConsent?: boolean;
   whatsappConsentTimestamp?: string;
   whatsappConsentWording?: string;
@@ -71,6 +72,130 @@ export interface OrderRecord {
   isTestData?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface CatalogEntry {
+  id: string;
+  sku: string;
+  name: string;
+  price: number;
+  originalPrice: number;
+  bottles: number;
+  image: string;
+}
+
+export const TRUSTED_PRODUCT_CATALOG: Record<string, CatalogEntry> = {
+  'tibra-natural-joint-oil-30ml': {
+    id: 'tibra-natural-joint-oil-30ml',
+    sku: 'TN-PRO-030',
+    name: 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+    price: 1500,
+    originalPrice: 1990,
+    bottles: 1,
+    image: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp'
+  },
+  'tibra-joint-oil-30ml': {
+    id: 'tibra-natural-joint-oil-30ml',
+    sku: 'TN-PRO-030',
+    name: 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+    price: 1500,
+    originalPrice: 1990,
+    bottles: 1,
+    image: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp'
+  },
+  'tibra-natural-joint-oil-bundle-2': {
+    id: 'tibra-natural-joint-oil-bundle-2',
+    sku: 'TN-PRO-060-DUO',
+    name: 'TIBRA NATURALS Two-Bottle Combo',
+    price: 2600,
+    originalPrice: 3980,
+    bottles: 2,
+    image: '/assets/tibra-naturals-pain-relief-oil-box-packaging.webp'
+  },
+  'tibra-joint-oil-bundle-2': {
+    id: 'tibra-natural-joint-oil-bundle-2',
+    sku: 'TN-PRO-060-DUO',
+    name: 'TIBRA NATURALS Two-Bottle Combo',
+    price: 2600,
+    originalPrice: 3980,
+    bottles: 2,
+    image: '/assets/tibra-naturals-pain-relief-oil-box-packaging.webp'
+  },
+  'tibra-natural-joint-oil-family-pack': {
+    id: 'tibra-natural-joint-oil-family-pack',
+    sku: 'TN-PRO-090-TRI',
+    name: 'TIBRA NATURALS Complete Family Care (Pack of 3)',
+    price: 3600,
+    originalPrice: 5970,
+    bottles: 3,
+    image: '/assets/tibra-naturals-pain-relief-oil-box-packaging.webp'
+  }
+};
+
+export const VALID_ORDER_STATUSES = new Set([
+  'pending',
+  'approved',
+  'confirmed',
+  'processing',
+  'packed',
+  'ready_for_dispatch',
+  'dispatched',
+  'delivered',
+  'cancelled',
+  'returned',
+  'order_placed',
+  'order_confirmed',
+  'shipment_booked',
+  'courier_picked_up',
+  'in_transit',
+  'arrived_at_hub',
+  'out_for_delivery',
+  'delivery_attempted',
+  'delayed',
+  'address_issue',
+  'customer_unavailable',
+  'held_at_hub',
+  'returned_to_sender'
+]);
+
+const STANDARD_DELIVERY_FEE = 200;
+const FREE_DELIVERY_THRESHOLD = 2600;
+
+const ORDER_SELECT_COLUMNS = `
+  id, order_number, tracking_access_token, date,
+  customer_name, customer_phone, alternate_phone, customer_email,
+  shipping_address, city, payment_method, payment_status, payment_reference,
+  amount_paid, items, subtotal, shipping_fee, discount, tax, total,
+  status, delivery_courier, tracking_number, notes, admin_notes,
+  marketing_attribution, self_reported_source, reorder_token_used,
+  whatsapp_confirmation_status, whatsapp_delivery_status, whatsapp_sent_at,
+  whatsapp_customer_response, whatsapp_response_received_at, whatsapp_message_id,
+  whatsapp_last_error, whatsapp_retry_count, whatsapp_consent,
+  whatsapp_consent_timestamp, whatsapp_consent_wording, whatsapp_confirmation_token,
+  dispatch_blocked, dispatch_block_reason, idempotency_key,
+  status_history, pricing_snapshot, recovered_from_local_storage,
+  recovered_at, is_test_data, created_at, updated_at
+`;
+
+function logStructured(level: 'info' | 'warn' | 'error', event: string, meta: Record<string, any> = {}) {
+  const payload = {
+    level,
+    event,
+    timestamp: new Date().toISOString(),
+    ...meta
+  };
+  if (level === 'error') {
+    console.error(JSON.stringify(payload));
+  } else if (level === 'warn') {
+    console.warn(JSON.stringify(payload));
+  } else {
+    console.info(JSON.stringify(payload));
+  }
+}
+
+function sanitizeText(str: any, maxLen = 500): string {
+  if (typeof str !== 'string') return '';
+  return str.replace(/<[^>]*>?/gm, '').trim().slice(0, maxLen);
 }
 
 function getDatabaseUrl(): string | null {
@@ -129,6 +254,7 @@ async function getPgClient() {
           whatsapp_response_received_at TIMESTAMPTZ,
           whatsapp_message_id VARCHAR(100),
           whatsapp_last_error TEXT,
+          whatsapp_retry_count INTEGER DEFAULT 0,
           whatsapp_consent BOOLEAN DEFAULT true,
           whatsapp_consent_timestamp TIMESTAMPTZ,
           whatsapp_consent_wording TEXT,
@@ -143,21 +269,64 @@ async function getPgClient() {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `;
+
+      // Safe additive column migration
+      await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS whatsapp_retry_count INTEGER DEFAULT 0;`;
+
+      // Atomic yearly sequential order counter table
+      await sql`
+        CREATE TABLE IF NOT EXISTS tibra_order_counters (
+          year INTEGER PRIMARY KEY,
+          last_seq BIGINT NOT NULL DEFAULT 0,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `;
+
+      // Authoritative inventory table for stock verification
+      await sql`
+        CREATE TABLE IF NOT EXISTS tibra_inventory (
+          sku VARCHAR(64) PRIMARY KEY,
+          product_id VARCHAR(64) NOT NULL,
+          product_name VARCHAR(255) NOT NULL,
+          stock INTEGER NOT NULL DEFAULT 0,
+          threshold INTEGER NOT NULL DEFAULT 25,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        );
+      `;
+
+      // Performance & Lookup Indexes (idempotent)
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_phone ON tibra_orders(customer_phone);`;
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_status ON tibra_orders(status);`;
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_created ON tibra_orders(created_at DESC);`;
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_idem ON tibra_orders(idempotency_key);`;
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_test ON tibra_orders(is_test_data);`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_order_num_upper ON tibra_orders(UPPER(order_number));`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_created_status ON tibra_orders(created_at DESC, status);`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_updated_at ON tibra_orders(updated_at DESC);`;
+      await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_test_created ON tibra_orders(is_test_data, created_at DESC);`;
+
+      // Seed inventory if empty
+      const invCount = await sql`SELECT COUNT(*)::int as count FROM tibra_inventory;`;
+      if (Number(invCount[0]?.count || 0) === 0) {
+        await sql`
+          INSERT INTO tibra_inventory (sku, product_id, product_name, stock, threshold)
+          VALUES
+            ('TN-PRO-030', 'tibra-natural-joint-oil-30ml', 'TIBRA NATURALS Pain Relief Oil (30 ML)', 1500, 25),
+            ('TN-PRO-060-DUO', 'tibra-natural-joint-oil-bundle-2', 'TIBRA NATURALS Two-Bottle Combo', 800, 15),
+            ('TN-PRO-090-TRI', 'tibra-natural-joint-oil-family-pack', 'TIBRA NATURALS Complete Family Care (Pack of 3)', 500, 10)
+          ON CONFLICT (sku) DO NOTHING;
+        `;
+      }
 
       // Check if table is empty and seed historical genuine orders
       const countRes = await sql`SELECT COUNT(*)::int as count FROM tibra_orders WHERE is_test_data = false;`;
-      if (countRes[0].count === 0) {
+      if (Number(countRes[0]?.count || 0) === 0) {
         await seedBaselineOrders(sql);
       }
 
       isSchemaEnsured = true;
-    } catch (schemaErr) {
-      console.error('[PostgreSQL Schema Warning]:', schemaErr);
+    } catch (schemaErr: any) {
+      logStructured('error', 'pg_schema_init_warning', { message: schemaErr?.message });
     }
   }
 
@@ -271,7 +440,7 @@ async function seedBaselineOrders(sql: any) {
   }
 }
 
-function rowToOrder(row: any): OrderRecord {
+export function rowToOrder(row: any): OrderRecord {
   return {
     id: row.id,
     orderNumber: row.order_number,
@@ -308,6 +477,7 @@ function rowToOrder(row: any): OrderRecord {
     whatsappResponseReceivedAt: row.whatsapp_response_received_at ? new Date(row.whatsapp_response_received_at).toISOString() : undefined,
     whatsappMessageId: row.whatsapp_message_id || undefined,
     whatsappLastError: row.whatsapp_last_error || undefined,
+    whatsappRetryCount: Number(row.whatsapp_retry_count || 0),
     whatsappConsent: row.whatsapp_consent,
     whatsappConsentTimestamp: row.whatsapp_consent_timestamp ? new Date(row.whatsapp_consent_timestamp).toISOString() : undefined,
     whatsappConsentWording: row.whatsapp_consent_wording || undefined,
@@ -330,7 +500,7 @@ function generateConfirmationSignature(orderId: string, phone: string, orderNumb
   return crypto.createHmac('sha256', secret).update(`${orderId}:${phone}:${orderNumber}`).digest('hex').substring(0, 16);
 }
 
-function normalizePakistaniPhone(raw: string): string {
+export function normalizePakistaniPhone(raw: string): string {
   if (!raw) return '';
   const digits = raw.replace(/\D/g, '');
   if (digits.startsWith('92') && digits.length === 12) return digits;
@@ -339,7 +509,7 @@ function normalizePakistaniPhone(raw: string): string {
   return digits;
 }
 
-async function attemptWhatsAppNotification(order: OrderRecord): Promise<{
+async function defaultAttemptWhatsAppNotification(order: OrderRecord): Promise<{
   dispatched: boolean;
   status: string;
   confirmationStatus: string;
@@ -409,7 +579,8 @@ async function attemptWhatsAppNotification(order: OrderRecord): Promise<{
         'Authorization': `Bearer ${token}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000)
     });
 
     const data: any = await res.json();
@@ -466,289 +637,681 @@ async function parseRequestBody(req: any): Promise<any> {
   });
 }
 
-export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+function isAdminAuthorized(req: any): boolean {
+  const expectedToken = process.env.ADMIN_API_TOKEN || 'purefix_admin_2026';
+  const headerToken = req.headers?.['x-admin-token'];
+  const authHeader = req.headers?.['authorization'];
+  const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  return headerToken === expectedToken || bearer === expectedToken;
+}
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
+// Per-instance sliding window rate limiter for public order creation
+const checkoutRateMap = new Map<string, number[]>();
+
+function checkCheckoutRateLimit(key: string, maxRequests = 8, windowMs = 60000): boolean {
+  const now = Date.now();
+  const timestamps = (checkoutRateMap.get(key) || []).filter(t => now - t < windowMs);
+  if (timestamps.length >= maxRequests) {
+    return false;
   }
-
-  // 1. Mandatory PostgreSQL Database Verification
-  const sql = await getPgClient();
-  if (!sql) {
-    return res.status(503).json({
-      success: false,
-      error: 'Authoritative PostgreSQL database is not connected. The DATABASE_URL or POSTGRES_URL environment variable must be configured in Vercel Production Settings. File storage fallback has been permanently disabled to ensure zero data loss.',
-      storageEngine: 'postgresql_neon',
-      configured: false,
-      code: 'DATABASE_UNAVAILABLE'
-    });
+  timestamps.push(now);
+  checkoutRateMap.set(key, timestamps);
+  if (checkoutRateMap.size > 1000) {
+    for (const [k, list] of checkoutRateMap.entries()) {
+      if (list.every(t => now - t >= windowMs)) checkoutRateMap.delete(k);
+    }
   }
+  return true;
+}
 
-  try {
-    // GET /api/orders
-    if (req.method === 'GET') {
-      const { id, orderNumber, includeTest } = req.query || {};
+export interface OrdersHandlerDeps {
+  getSql?: () => Promise<any>;
+  sendWhatsApp?: (order: OrderRecord) => Promise<{
+    dispatched: boolean;
+    status: string;
+    confirmationStatus: string;
+    messageId?: string;
+    error?: string;
+    sentAt?: string;
+  }>;
+  disableRateLimit?: boolean;
+}
 
-      if (id && typeof id === 'string') {
-        const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${id.trim()} LIMIT 1;`;
-        if (!rows || rows.length === 0) {
-          return res.status(404).json({ success: false, error: 'Order not found' });
-        }
-        return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
-      }
+export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
+  const resolveSql = deps.getSql || getPgClient;
+  const sendWhatsApp = deps.sendWhatsApp || defaultAttemptWhatsAppNotification;
 
-      if (orderNumber && typeof orderNumber === 'string') {
-        const rows = await sql`SELECT * FROM tibra_orders WHERE UPPER(order_number) = ${orderNumber.trim().toUpperCase()} LIMIT 1;`;
-        if (!rows || rows.length === 0) {
-          return res.status(404).json({ success: false, error: 'Order not found' });
-        }
-        return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
-      }
+  return async function handler(req: any, res: any) {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
 
-      // Fetch orders (exclude test data unless explicitly requested by Admin)
-      let rows;
-      if (includeTest === 'true') {
-        rows = await sql`SELECT * FROM tibra_orders ORDER BY created_at DESC;`;
-      } else {
-        rows = await sql`SELECT * FROM tibra_orders WHERE is_test_data = false ORDER BY created_at DESC;`;
-      }
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
 
-      const orders = rows.map(rowToOrder);
-      return res.status(200).json({
-        success: true,
-        count: orders.length,
-        orders,
+    const sql = await resolveSql();
+    if (!sql) {
+      return res.status(503).json({
+        success: false,
+        error: 'Authoritative PostgreSQL database is not connected. The DATABASE_URL or POSTGRES_URL environment variable must be configured.',
         storageEngine: 'postgresql_neon',
-        configured: true,
-        lastUpdatedPkt: new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) + ' PKT'
+        configured: false,
+        code: 'DATABASE_UNAVAILABLE'
       });
     }
 
-    // POST /api/orders (Permanent PostgreSQL Commit)
-    if (req.method === 'POST') {
-      const body = (await parseRequestBody(req)) || {};
-      if (!body.customerName || !body.customerPhone || !body.items || !Array.isArray(body.items) || !body.items.length) {
-        return res.status(400).json({
-          success: false,
-          error: 'Missing required order fields (customerName, customerPhone, items)'
+    try {
+      const urlObj = new URL(req.url || '/', `http://${req.headers?.host || 'localhost'}`);
+      const query = req.query || Object.fromEntries(urlObj.searchParams.entries());
+
+      // =========================================================================
+      // GET /api/orders
+      // Supports:
+      // 1) Single lookup: ?id=... or ?orderNumber=...
+      // 2) Incremental polling: ?since=<ISO_TIMESTAMP>
+      // 3) Server-side paginated admin list: ?paginated=true&page=1&limit=50&days=30&status=...&search=...
+      // 4) Legacy bounded list (up to 500 recent orders)
+      // =========================================================================
+      if (req.method === 'GET') {
+        const { id, orderNumber, includeTest, paginated, page, limit, days, status, search, dateFrom, dateTo, since } = query;
+
+        if (id && typeof id === 'string') {
+          const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${id.trim()} LIMIT 1;`;
+          if (!rows || rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Order not found' });
+          }
+          return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
+        }
+
+        if (orderNumber && typeof orderNumber === 'string') {
+          const rows = await sql`SELECT * FROM tibra_orders WHERE UPPER(order_number) = ${orderNumber.trim().toUpperCase()} LIMIT 1;`;
+          if (!rows || rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Order not found' });
+          }
+          return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
+        }
+
+        const showTest = includeTest === 'true' && isAdminAuthorized(req);
+
+        // Incremental polling endpoint (?since=ISO)
+        if (since && typeof since === 'string') {
+          const sinceDate = new Date(since);
+          if (!isNaN(sinceDate.getTime())) {
+            const rows = showTest
+              ? await sql`SELECT * FROM tibra_orders WHERE updated_at > ${sinceDate.toISOString()} ORDER BY updated_at DESC LIMIT 200;`
+              : await sql`SELECT * FROM tibra_orders WHERE is_test_data = false AND updated_at > ${sinceDate.toISOString()} ORDER BY updated_at DESC LIMIT 200;`;
+            return res.status(200).json({
+              success: true,
+              incremental: true,
+              count: rows.length,
+              orders: rows.map(rowToOrder),
+              serverTimestamp: new Date().toISOString(),
+              storageEngine: 'postgresql_neon'
+            });
+          }
+        }
+
+        // Paginated Admin Query
+        if (paginated === 'true') {
+          const pageNum = Math.max(1, parseInt(String(page || '1'), 10) || 1);
+          const pageLimit = Math.min(100, Math.max(1, parseInt(String(limit || '50'), 10) || 50));
+          const offset = (pageNum - 1) * pageLimit;
+
+          const daysNum = days === 'all' ? null : (parseInt(String(days || '30'), 10) || 30);
+          let cutoffIso: string | null = null;
+          if (dateFrom && typeof dateFrom === 'string') {
+            cutoffIso = new Date(`${dateFrom}T00:00:00`).toISOString();
+          } else if (daysNum !== null) {
+            const d = new Date();
+            d.setDate(d.getDate() - daysNum);
+            cutoffIso = d.toISOString();
+          }
+          const toIso = (dateTo && typeof dateTo === 'string') ? new Date(`${dateTo}T23:59:59`).toISOString() : null;
+          const statusVal = (status && status !== 'all') ? String(status).trim() : null;
+          const searchVal = search ? String(search).trim() : null;
+          const searchPattern = searchVal ? `%${searchVal}%` : null;
+
+          const countRows = await sql`
+            SELECT COUNT(*)::int as total
+            FROM tibra_orders
+            WHERE (${showTest} OR is_test_data = false)
+              AND (${cutoffIso}::timestamptz IS NULL OR created_at >= ${cutoffIso}::timestamptz)
+              AND (${toIso}::timestamptz IS NULL OR created_at <= ${toIso}::timestamptz)
+              AND (${statusVal}::text IS NULL OR status = ${statusVal})
+              AND (${searchPattern}::text IS NULL OR (
+                order_number ILIKE ${searchPattern}
+                OR customer_phone ILIKE ${searchPattern}
+                OR customer_name ILIKE ${searchPattern}
+                OR city ILIKE ${searchPattern}
+                OR COALESCE(tracking_number, '') ILIKE ${searchPattern}
+              ));
+          `;
+          const totalCount = Number(countRows[0]?.total || 0);
+          const totalPages = Math.max(1, Math.ceil(totalCount / pageLimit));
+
+          const rows = await sql`
+            SELECT *
+            FROM tibra_orders
+            WHERE (${showTest} OR is_test_data = false)
+              AND (${cutoffIso}::timestamptz IS NULL OR created_at >= ${cutoffIso}::timestamptz)
+              AND (${toIso}::timestamptz IS NULL OR created_at <= ${toIso}::timestamptz)
+              AND (${statusVal}::text IS NULL OR status = ${statusVal})
+              AND (${searchPattern}::text IS NULL OR (
+                order_number ILIKE ${searchPattern}
+                OR customer_phone ILIKE ${searchPattern}
+                OR customer_name ILIKE ${searchPattern}
+                OR city ILIKE ${searchPattern}
+                OR COALESCE(tracking_number, '') ILIKE ${searchPattern}
+              ))
+            ORDER BY created_at DESC
+            LIMIT ${pageLimit}
+            OFFSET ${offset};
+          `;
+
+          const statusCountRows = await sql`
+            SELECT status, COUNT(*)::int as count
+            FROM tibra_orders
+            WHERE (${showTest} OR is_test_data = false)
+              AND (${cutoffIso}::timestamptz IS NULL OR created_at >= ${cutoffIso}::timestamptz)
+              AND (${toIso}::timestamptz IS NULL OR created_at <= ${toIso}::timestamptz)
+            GROUP BY status;
+          `;
+          const statusCounts: Record<string, number> = { all: 0 };
+          for (const r of statusCountRows) {
+            const c = Number(r.count || 0);
+            statusCounts[r.status] = c;
+            statusCounts.all += c;
+          }
+
+          return res.status(200).json({
+            success: true,
+            count: rows.length,
+            orders: rows.map(rowToOrder),
+            pagination: {
+              page: pageNum,
+              limit: pageLimit,
+              totalCount,
+              totalPages
+            },
+            statusCounts,
+            serverTimestamp: new Date().toISOString(),
+            storageEngine: 'postgresql_neon',
+            configured: true,
+            lastUpdatedPkt: new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) + ' PKT'
+          });
+        }
+
+        // Legacy bounded fetch (safe cap at 500 recent orders so unbounded SELECT * never crashes)
+        const rows = showTest
+          ? await sql`SELECT * FROM tibra_orders ORDER BY created_at DESC LIMIT 500;`
+          : await sql`SELECT * FROM tibra_orders WHERE is_test_data = false ORDER BY created_at DESC LIMIT 500;`;
+
+        const orders = rows.map(rowToOrder);
+        return res.status(200).json({
+          success: true,
+          count: orders.length,
+          orders,
+          serverTimestamp: new Date().toISOString(),
+          storageEngine: 'postgresql_neon',
+          configured: true,
+          lastUpdatedPkt: new Date().toLocaleString('en-US', { timeZone: 'Asia/Karachi' }) + ' PKT'
         });
       }
 
-      // Idempotency check: prevent duplicate orders
-      if (body.idempotencyKey && typeof body.idempotencyKey === 'string') {
-        const cleanKey = body.idempotencyKey.trim();
-        const existingByKey = await sql`SELECT * FROM tibra_orders WHERE idempotency_key = ${cleanKey} LIMIT 1;`;
-        if (existingByKey && existingByKey.length > 0) {
+      // =========================================================================
+      // POST /api/orders
+      // 1) Admin WhatsApp Retry (?action=retry_whatsapp)
+      // 2) Public Checkout Order Creation (Sequential TN-YYYY-000001 + Trusted Pricing)
+      // =========================================================================
+      if (req.method === 'POST') {
+        const body = (await parseRequestBody(req)) || {};
+
+        // Action: Retry failed/pending WhatsApp notification
+        if (query.action === 'retry_whatsapp' || body.action === 'retry_whatsapp') {
+          if (!isAdminAuthorized(req)) {
+            return res.status(401).json({ success: false, error: 'Unauthorized admin action' });
+          }
+          const targetId = body.id || body.orderId;
+          if (!targetId) {
+            return res.status(400).json({ success: false, error: 'Order ID is required' });
+          }
+          const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${targetId} LIMIT 1;`;
+          if (!rows || rows.length === 0) {
+            return res.status(404).json({ success: false, error: 'Order not found' });
+          }
+          const ord = rowToOrder(rows[0]);
+          if (ord.whatsappMessageId && ord.whatsappDeliveryStatus === 'sent') {
+            return res.status(200).json({ success: true, deduplicated: true, message: 'WhatsApp notification already sent', order: ord });
+          }
+          const notif = await sendWhatsApp(ord);
+          const updated = await sql`
+            UPDATE tibra_orders
+            SET whatsapp_delivery_status = ${notif.status},
+                whatsapp_confirmation_status = ${notif.confirmationStatus},
+                whatsapp_sent_at = ${notif.dispatched ? new Date().toISOString() : ord.whatsappSentAt || null},
+                whatsapp_message_id = ${notif.messageId || ord.whatsappMessageId || null},
+                whatsapp_last_error = ${notif.error || null},
+                whatsapp_retry_count = COALESCE(whatsapp_retry_count, 0) + 1,
+                updated_at = NOW()
+            WHERE id = ${ord.id}
+            RETURNING *;
+          `;
           return res.status(200).json({
-            success: true,
-            order: rowToOrder(existingByKey[0]),
-            deduplicated: true
+            success: notif.dispatched,
+            order: rowToOrder(updated[0]),
+            error: notif.error
           });
         }
-      }
 
-      // Check duplicate ID
-      if (body.id) {
-        const existingById = await sql`SELECT * FROM tibra_orders WHERE id = ${body.id} LIMIT 1;`;
-        if (existingById && existingById.length > 0) {
-          return res.status(200).json({
-            success: true,
-            order: rowToOrder(existingById[0]),
-            recovered: true,
-            deduplicated: true
+        // Public Checkout Validation
+        const customerName = sanitizeText(body.customerName, 120);
+        const customerPhone = sanitizeText(body.customerPhone, 32);
+        const normalizedDigits = customerPhone.replace(/\D/g, '');
+        const shippingAddress = sanitizeText(body.shippingAddress, 400);
+        const city = sanitizeText(body.city || 'Lahore', 80);
+
+        if (!customerName || customerName.length < 2) {
+          return res.status(400).json({ success: false, error: 'Please enter a valid full name (minimum 2 characters).' });
+        }
+        if (!normalizedDigits || normalizedDigits.length < 10 || normalizedDigits.length > 15) {
+          return res.status(400).json({ success: false, error: 'Please enter a valid Pakistani mobile number (10-12 digits).' });
+        }
+        if (!shippingAddress || shippingAddress.length < 5) {
+          return res.status(400).json({ success: false, error: 'Please provide a complete shipping address.' });
+        }
+        if (!Array.isArray(body.items) || body.items.length === 0 || body.items.length > 20) {
+          return res.status(400).json({ success: false, error: 'Order must contain between 1 and 20 valid product items.' });
+        }
+
+        // Rate limit check (by IP or phone)
+        if (!deps.disableRateLimit) {
+          const clientIp = (req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || normalizedDigits;
+          if (!checkCheckoutRateLimit(clientIp) || !checkCheckoutRateLimit(`phone:${normalizedDigits}`, 5, 60000)) {
+            return res.status(429).json({
+              success: false,
+              error: 'Too many checkout attempts. Please wait a minute before placing another order.'
+            });
+          }
+        }
+
+        // 1. Idempotency check BEFORE sequence generation or stock reservation
+        const cleanKey = typeof body.idempotencyKey === 'string' && body.idempotencyKey.trim()
+          ? body.idempotencyKey.trim().slice(0, 100)
+          : null;
+
+        if (cleanKey) {
+          const existingByKey = await sql`SELECT * FROM tibra_orders WHERE idempotency_key = ${cleanKey} LIMIT 1;`;
+          if (existingByKey && existingByKey.length > 0) {
+            return res.status(200).json({
+              success: true,
+              order: rowToOrder(existingByKey[0]),
+              deduplicated: true,
+              storageEngine: 'postgresql_neon'
+            });
+          }
+        }
+
+        // 2. Server-side trusted catalog validation & pricing calculation
+        const trustedItems: OrderItem[] = [];
+        let serverSubtotal = 0;
+
+        for (const rawItem of body.items) {
+          const prodId = String(rawItem?.productId || '').trim();
+          const catalogEntry = TRUSTED_PRODUCT_CATALOG[prodId];
+          if (!catalogEntry) {
+            return res.status(400).json({
+              success: false,
+              error: `Invalid or unrecognized product ID: ${prodId}`
+            });
+          }
+          const qty = Number(rawItem?.quantity);
+          if (!Number.isInteger(qty) || qty < 1 || qty > 50) {
+            return res.status(400).json({
+              success: false,
+              error: `Invalid quantity for ${catalogEntry.name}. Must be between 1 and 50.`
+            });
+          }
+          const lineSubtotal = catalogEntry.price * qty;
+          serverSubtotal += lineSubtotal;
+          trustedItems.push({
+            productId: catalogEntry.id,
+            productName: catalogEntry.name,
+            quantity: qty,
+            price: catalogEntry.price,
+            sku: catalogEntry.sku,
+            originalUnitPrice: catalogEntry.originalPrice,
+            subtotal: lineSubtotal,
+            image: catalogEntry.image
           });
         }
-      }
 
-      const now = new Date();
-      const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-      const orderNumber = body.orderNumber || `TN-${now.getFullYear()}-${randomSuffix}`;
-      const id = body.id || `ord-${Date.now()}`;
+        const serverShippingFee = serverSubtotal >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
+        const serverDiscount = 0;
+        const serverTax = 0;
+        const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShippingFee + serverTax);
 
-      const subtotal = body.subtotal ?? (body.items || []).reduce((acc: number, it: any) => acc + (it.price * it.quantity), 0);
-      const shippingFee = body.shippingFee ?? 0;
-      const discount = body.discount ?? 0;
-      const tax = body.tax ?? 0;
-      const total = body.total ?? Math.max(0, subtotal - discount + shippingFee + tax);
-      const paymentMethod = body.paymentMethod || 'COD';
-      const paymentStatus = paymentMethod === 'Direct Transfer' ? (body.paymentStatus || 'pending') : (body.paymentStatus || 'pending');
-      const amountPaid = paymentStatus === 'paid' ? (body.amountPaid || total) : 0;
-      const consent = body.whatsappConsent !== false;
-      const confirmationToken = `wac_${crypto.randomBytes(8).toString('hex')}`;
-      const isTestData = Boolean(body.isTestData || body.customerName?.startsWith('[TEST]') || orderNumber.includes('TEST'));
+        // 3. Atomic stock check & reservation
+        const reservedSkus: Array<{ sku: string; qty: number }> = [];
+        try {
+          for (const item of trustedItems) {
+            if (!item.sku) continue;
+            const decRes = await sql`
+              UPDATE tibra_inventory
+              SET stock = stock - ${item.quantity}, updated_at = NOW()
+              WHERE sku = ${item.sku} AND stock >= ${item.quantity}
+              RETURNING stock;
+            `;
+            if (!decRes || decRes.length === 0) {
+              // Roll back any prior reservations in this request
+              for (const r of reservedSkus) {
+                await sql`UPDATE tibra_inventory SET stock = stock + ${r.qty} WHERE sku = ${r.sku};`.catch(() => {});
+              }
+              return res.status(409).json({
+                success: false,
+                error: `Insufficient stock available for ${item.productName}. Please reduce quantity or try again later.`
+              });
+            }
+            reservedSkus.push({ sku: item.sku, qty: item.quantity });
+          }
 
-      const initialHistory = body.statusHistory && Array.isArray(body.statusHistory) && body.statusHistory.length > 0
-        ? body.statusHistory
-        : [
+          const now = new Date();
+          const currentYear = now.getFullYear();
+          const dateFormatted = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+          // 4. Atomic Sequential Order Number Generation (TN-YYYY-000001)
+          const seqRows = await sql`
+            INSERT INTO tibra_order_counters (year, last_seq, updated_at)
+            VALUES (${currentYear}, 1, NOW())
+            ON CONFLICT (year)
+            DO UPDATE SET last_seq = tibra_order_counters.last_seq + 1, updated_at = NOW()
+            RETURNING last_seq;
+          `;
+          const seqNum = Number(seqRows[0]?.last_seq || 1);
+          const orderNumber = `TN-${currentYear}-${String(seqNum).padStart(6, '0')}`;
+          const id = `ord-${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
+
+          const paymentMethod = body.paymentMethod === 'Direct Transfer' ? 'Direct Transfer' : 'COD';
+          const paymentStatus = 'pending';
+          const amountPaid = 0;
+          const consent = body.whatsappConsent !== false;
+          const confirmationToken = `wac_${crypto.randomBytes(8).toString('hex')}`;
+          const isTestData = Boolean(body.isTestData || customerName.startsWith('[TEST]'));
+
+          const initialHistory: OrderStatusHistoryEntry[] = [
             {
-              id: `hist-${Date.now()}-init`,
-              status: body.status || 'pending',
+              id: `hist-${Date.now()}-1`,
+              status: 'pending',
               timestamp: now.toISOString(),
-              note: isTestData ? 'Automated test order created' : 'Order placed by customer via website checkout',
+              note: `Order ${orderNumber} placed via website checkout`,
               updatedBy: 'Customer / System'
             }
           ];
 
-      // COMMIT TRANSACTION TO POSTGRESQL FIRST
-      const insertResult = await sql`
-        INSERT INTO tibra_orders (
-          id, order_number, tracking_access_token, date, customer_name, customer_phone,
-          alternate_phone, customer_email, shipping_address, city, payment_method,
-          payment_status, payment_reference, amount_paid, items, subtotal,
-          shipping_fee, discount, tax, total, status, delivery_courier,
-          tracking_number, notes, admin_notes, marketing_attribution, self_reported_source,
-          reorder_token_used, whatsapp_confirmation_status, whatsapp_delivery_status,
-          whatsapp_consent, whatsapp_consent_timestamp, whatsapp_consent_wording,
-          whatsapp_confirmation_token, dispatch_blocked, idempotency_key,
-          status_history, pricing_snapshot, recovered_from_local_storage, is_test_data,
-          created_at, updated_at
-        ) VALUES (
-          ${id}, ${orderNumber}, ${body.trackingAccessToken || null}, ${body.date || dateFormatted},
-          ${body.customerName}, ${body.customerPhone}, ${body.alternatePhone || null}, ${body.customerEmail || null},
-          ${body.shippingAddress || ''}, ${body.city || 'Lahore'}, ${paymentMethod},
-          ${paymentStatus}, ${body.paymentReference || null}, ${amountPaid},
-          ${JSON.stringify(body.items)}::jsonb, ${subtotal}, ${shippingFee}, ${discount},
-          ${tax}, ${total}, ${body.status || 'pending'}, ${body.deliveryCourier || null},
-          ${body.trackingNumber || null}, ${body.notes || null}, ${body.adminNotes || null},
-          ${body.marketingAttribution ? JSON.stringify(body.marketingAttribution) : null}::jsonb,
-          ${body.selfReportedSource || null}, ${body.reorderTokenUsed || null},
-          ${body.whatsappConfirmationStatus || (consent ? 'pending_confirmation' : 'not_sent')},
-          ${body.whatsappDeliveryStatus || (consent ? 'queued' : null)},
-          ${consent}, ${now.toISOString()}, 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
-          ${confirmationToken}, false, ${body.idempotencyKey || null},
-          ${JSON.stringify(initialHistory)}::jsonb,
-          ${body.pricingSnapshot ? JSON.stringify(body.pricingSnapshot) : null}::jsonb,
-          ${Boolean(body.recoveredFromLocalStorage)}, ${isTestData},
-          NOW(), NOW()
-        )
-        RETURNING *;
-      `;
+          // 5. Insert with ON CONFLICT (idempotency_key) DO NOTHING to guarantee zero duplicates under simultaneous races
+          const insertResult = await sql`
+            INSERT INTO tibra_orders (
+              id, order_number, tracking_access_token, date,
+              customer_name, customer_phone, alternate_phone, customer_email,
+              shipping_address, city, payment_method, payment_status, payment_reference, amount_paid,
+              items, subtotal, shipping_fee, discount, tax, total, status,
+              delivery_courier, tracking_number, notes, admin_notes,
+              marketing_attribution, self_reported_source, reorder_token_used,
+              whatsapp_confirmation_status, whatsapp_delivery_status,
+              whatsapp_consent, whatsapp_consent_timestamp, whatsapp_consent_wording,
+              whatsapp_confirmation_token, dispatch_blocked, idempotency_key,
+              status_history, pricing_snapshot, recovered_from_local_storage, is_test_data,
+              created_at, updated_at
+            ) VALUES (
+              ${id}, ${orderNumber}, ${body.trackingAccessToken || null}, ${dateFormatted},
+              ${customerName}, ${customerPhone}, ${sanitizeText(body.alternatePhone, 32) || null}, ${sanitizeText(body.customerEmail, 255) || null},
+              ${shippingAddress}, ${city}, ${paymentMethod},
+              ${paymentStatus}, ${sanitizeText(body.paymentReference, 100) || null}, ${amountPaid},
+              ${JSON.stringify(trustedItems)}::jsonb, ${serverSubtotal}, ${serverShippingFee}, ${serverDiscount},
+              ${serverTax}, ${serverTotal}, 'pending', null,
+              null, ${sanitizeText(body.notes, 500) || null}, null,
+              ${body.marketingAttribution ? JSON.stringify(body.marketingAttribution) : null}::jsonb,
+              ${sanitizeText(body.selfReportedSource, 100) || null}, ${sanitizeText(body.reorderTokenUsed, 100) || null},
+              ${consent ? 'pending_confirmation' : 'not_sent'},
+              ${consent ? 'queued' : null},
+              ${consent}, ${now.toISOString()}, 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+              ${confirmationToken}, false, ${cleanKey},
+              ${JSON.stringify(initialHistory)}::jsonb,
+              ${body.pricingSnapshot ? JSON.stringify({ ...body.pricingSnapshot, subtotal: serverSubtotal, deliveryFee: serverShippingFee, grandTotal: serverTotal }) : null}::jsonb,
+              false, ${isTestData},
+              NOW(), NOW()
+            )
+            ON CONFLICT (idempotency_key) DO NOTHING
+            RETURNING *;
+          `;
 
-      const committedOrder = rowToOrder(insertResult[0]);
-
-      // Safe, decoupled WhatsApp notification after confirmed PostgreSQL commit
-      if (consent && (!committedOrder.whatsappMessageId || committedOrder.whatsappConfirmationStatus === 'pending_confirmation') && !isTestData) {
-        attemptWhatsAppNotification(committedOrder).then(async (notif) => {
-          try {
-            if (notif.dispatched) {
-              await sql`
-                UPDATE tibra_orders
-                SET whatsapp_delivery_status = ${notif.status},
-                    whatsapp_confirmation_status = ${notif.confirmationStatus},
-                    whatsapp_sent_at = NOW(),
-                    whatsapp_message_id = ${notif.messageId || null}
-                WHERE id = ${committedOrder.id};
-              `;
+          // Handle simultaneous race where another request won the idempotency_key insert
+          if (!insertResult || insertResult.length === 0) {
+            for (const r of reservedSkus) {
+              await sql`UPDATE tibra_inventory SET stock = stock + ${r.qty} WHERE sku = ${r.sku};`.catch(() => {});
             }
-          } catch (e) {
-            console.warn('[Orders API] Non-fatal WhatsApp DB update warning:', e);
+            if (cleanKey) {
+              const existingRace = await sql`SELECT * FROM tibra_orders WHERE idempotency_key = ${cleanKey} LIMIT 1;`;
+              if (existingRace && existingRace.length > 0) {
+                return res.status(200).json({
+                  success: true,
+                  order: rowToOrder(existingRace[0]),
+                  deduplicated: true,
+                  storageEngine: 'postgresql_neon'
+                });
+              }
+            }
+            return res.status(409).json({ success: false, error: 'Order conflict occurred. Please retry.' });
           }
-        }).catch(err => {
-          console.warn('[Orders API] Post-commit WhatsApp notification warning (non-fatal):', err);
+
+          const committedOrder = rowToOrder(insertResult[0]);
+
+          // 6. Decoupled post-commit WhatsApp notification (never blocks response)
+          if (consent && !isTestData) {
+            sendWhatsApp(committedOrder).then(async (notif) => {
+              try {
+                await sql`
+                  UPDATE tibra_orders
+                  SET whatsapp_delivery_status = ${notif.status},
+                      whatsapp_confirmation_status = ${notif.confirmationStatus},
+                      whatsapp_sent_at = ${notif.dispatched ? new Date().toISOString() : null},
+                      whatsapp_message_id = ${notif.messageId || null},
+                      whatsapp_last_error = ${notif.error || null},
+                      updated_at = NOW()
+                  WHERE id = ${committedOrder.id};
+                `;
+              } catch (e: any) {
+                logStructured('warn', 'whatsapp_db_update_warning', { orderId: committedOrder.id, message: e?.message });
+              }
+            }).catch((err: any) => {
+              logStructured('warn', 'whatsapp_dispatch_warning', { orderId: committedOrder.id, message: err?.message });
+            });
+          }
+
+          return res.status(201).json({
+            success: true,
+            order: committedOrder,
+            persisted: true,
+            storageEngine: 'postgresql_neon',
+            timestamp: now.toISOString()
+          });
+        } catch (txErr: any) {
+          // Restore reserved stock on failure
+          for (const r of reservedSkus) {
+            await sql`UPDATE tibra_inventory SET stock = stock + ${r.qty} WHERE sku = ${r.sku};`.catch(() => {});
+          }
+          logStructured('error', 'order_create_tx_error', { message: txErr?.message, code: txErr?.code });
+          return res.status(500).json({
+            success: false,
+            error: 'Unable to complete your order right now due to a temporary server error. Please try again.'
+          });
+        }
+      }
+
+      // =========================================================================
+      // PUT / PATCH /api/orders (Admin Order Updates & Bulk Status Operations)
+      // =========================================================================
+      if (req.method === 'PUT' || req.method === 'PATCH') {
+        if (!isAdminAuthorized(req)) {
+          return res.status(401).json({ success: false, error: 'Unauthorized admin operation' });
+        }
+
+        const body = (await parseRequestBody(req)) || {};
+
+        // Bulk Status Update
+        if (body.action === 'bulk_status') {
+          const orderIds: string[] = Array.isArray(body.orderIds)
+            ? body.orderIds.filter((x: any) => typeof x === 'string' && x.trim().length > 0).slice(0, 100)
+            : [];
+          const targetStatus = String(body.status || '').trim();
+          const adminUser = sanitizeText(body.adminUser || 'Administrator', 80);
+          const customNote = sanitizeText(body.note, 300);
+
+          if (orderIds.length === 0) {
+            return res.status(400).json({ success: false, error: 'At least one order ID is required for bulk update.' });
+          }
+          if (!VALID_ORDER_STATUSES.has(targetStatus)) {
+            return res.status(400).json({ success: false, error: `Invalid order status: ${targetStatus}` });
+          }
+
+          const rows = await sql`SELECT * FROM tibra_orders WHERE id = ANY(${orderIds});`;
+          const updatedIds: string[] = [];
+          const skippedAlreadyInStatus: string[] = [];
+          const skippedDispatchBlocked: string[] = [];
+          const nowIso = new Date().toISOString();
+
+          for (const row of rows) {
+            const ord = rowToOrder(row);
+            if (ord.status === targetStatus) {
+              skippedAlreadyInStatus.push(ord.id);
+              continue;
+            }
+            if (ord.dispatchBlocked && (targetStatus === 'approved' || targetStatus === 'dispatched' || targetStatus === 'ready_for_dispatch')) {
+              skippedDispatchBlocked.push(ord.id);
+              continue;
+            }
+
+            const history = Array.isArray(ord.statusHistory) ? [...ord.statusHistory] : [];
+            history.push({
+              id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+              status: targetStatus,
+              previousStatus: ord.status,
+              timestamp: nowIso,
+              note: customNote || `Bulk status updated from ${ord.status} to ${targetStatus}`,
+              updatedBy: adminUser
+            });
+
+            await sql`
+              UPDATE tibra_orders
+              SET status = ${targetStatus},
+                  status_history = ${JSON.stringify(history)}::jsonb,
+                  updated_at = NOW()
+              WHERE id = ${ord.id} AND status <> ${targetStatus};
+            `;
+            updatedIds.push(ord.id);
+          }
+
+          return res.status(200).json({
+            success: true,
+            updatedCount: updatedIds.length,
+            updatedIds,
+            skippedAlreadyInStatus,
+            skippedDispatchBlocked,
+            storageEngine: 'postgresql_neon'
+          });
+        }
+
+        // Single order update
+        const orderId = body.id || body.orderId || query.id;
+        const orderNumber = body.orderNumber;
+
+        if (!orderId && !orderNumber) {
+          return res.status(400).json({ success: false, error: 'Order ID or Order Number is required' });
+        }
+
+        const existingRows = orderId
+          ? await sql`SELECT * FROM tibra_orders WHERE id = ${orderId} LIMIT 1;`
+          : await sql`SELECT * FROM tibra_orders WHERE order_number = ${orderNumber} LIMIT 1;`;
+
+        if (!existingRows || existingRows.length === 0) {
+          return res.status(404).json({ success: false, error: 'Order not found in PostgreSQL database' });
+        }
+
+        const current = rowToOrder(existingRows[0]);
+        const now = new Date();
+        const previousStatus = current.status;
+        const previousPaymentStatus = current.paymentStatus;
+        const newStatus = body.status !== undefined ? body.status : previousStatus;
+        if (!VALID_ORDER_STATUSES.has(newStatus)) {
+          return res.status(400).json({ success: false, error: `Invalid order status: ${newStatus}` });
+        }
+
+        const newPaymentStatus = body.paymentStatus !== undefined ? body.paymentStatus : previousPaymentStatus;
+        const newPaymentRef = body.paymentReference !== undefined ? body.paymentReference : (current.paymentReference || null);
+        const newAmountPaid = body.amountPaid !== undefined ? body.amountPaid : (newPaymentStatus === 'paid' ? current.total : (current.amountPaid || 0));
+
+        const updatedHistory: OrderStatusHistoryEntry[] = Array.isArray(current.statusHistory) ? [...current.statusHistory] : [];
+        const adminUser = sanitizeText(body.adminUser || 'Administrator', 80);
+
+        if (newStatus !== previousStatus || body.notes || body.statusNote) {
+          const auditNote = sanitizeText(body.statusNote || body.notes || `Status changed from ${previousStatus} to ${newStatus}`, 400);
+          updatedHistory.push({
+            id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            status: newStatus,
+            previousStatus,
+            timestamp: now.toISOString(),
+            note: auditNote,
+            updatedBy: adminUser
+          });
+        }
+
+        if (newPaymentStatus !== previousPaymentStatus || (newPaymentRef && newPaymentRef !== current.paymentReference)) {
+          updatedHistory.push({
+            id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            status: newStatus,
+            previousStatus,
+            timestamp: now.toISOString(),
+            note: `Payment status updated to ${String(newPaymentStatus).toUpperCase()}${newPaymentRef ? ` (Ref: ${newPaymentRef})` : ''} - Amount: Rs. ${Number(newAmountPaid).toLocaleString()}`,
+            updatedBy: adminUser
+          });
+        }
+
+        const updateResult = await sql`
+          UPDATE tibra_orders
+          SET status = ${newStatus},
+              payment_status = ${newPaymentStatus},
+              payment_reference = ${newPaymentRef},
+              amount_paid = ${newAmountPaid},
+              delivery_courier = ${body.deliveryCourier !== undefined ? body.deliveryCourier : current.deliveryCourier || null},
+              tracking_number = ${body.trackingNumber !== undefined ? body.trackingNumber : current.trackingNumber || null},
+              notes = ${body.notes !== undefined ? body.notes : current.notes || null},
+              admin_notes = ${body.adminNotes !== undefined ? body.adminNotes : current.adminNotes || null},
+              status_history = ${JSON.stringify(updatedHistory)}::jsonb,
+              dispatch_blocked = ${body.dispatchBlocked !== undefined ? body.dispatchBlocked : current.dispatchBlocked},
+              dispatch_block_reason = ${body.dispatchBlockReason !== undefined ? body.dispatchBlockReason : current.dispatchBlockReason || null},
+              updated_at = NOW()
+          WHERE id = ${current.id}
+          RETURNING *;
+        `;
+
+        return res.status(200).json({
+          success: true,
+          order: rowToOrder(updateResult[0]),
+          storageEngine: 'postgresql_neon'
         });
       }
 
-      return res.status(201).json({
-        success: true,
-        order: committedOrder,
-        persisted: true,
-        storageEngine: 'postgresql_neon',
-        timestamp: now.toISOString()
+      return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` });
+    } catch (err: any) {
+      logStructured('error', 'orders_api_unhandled_error', { method: req.method, message: err?.message });
+      return res.status(500).json({
+        success: false,
+        error: 'An internal error occurred while processing the request.'
       });
     }
-
-    // PUT / PATCH /api/orders (Status update, payment verification)
-    if (req.method === 'PUT' || req.method === 'PATCH') {
-      const body = (await parseRequestBody(req)) || {};
-      const orderId = body.id || body.orderId || req.query?.id;
-      const orderNumber = body.orderNumber;
-
-      if (!orderId && !orderNumber) {
-        return res.status(400).json({ success: false, error: 'Order ID or Order Number is required' });
-      }
-
-      let existingRows;
-      if (orderId) {
-        existingRows = await sql`SELECT * FROM tibra_orders WHERE id = ${orderId} LIMIT 1;`;
-      } else {
-        existingRows = await sql`SELECT * FROM tibra_orders WHERE order_number = ${orderNumber} LIMIT 1;`;
-      }
-
-      if (!existingRows || existingRows.length === 0) {
-        return res.status(404).json({ success: false, error: 'Order not found in PostgreSQL database' });
-      }
-
-      const current = rowToOrder(existingRows[0]);
-      const now = new Date();
-      const previousStatus = current.status;
-      const previousPaymentStatus = current.paymentStatus;
-      const newStatus = body.status !== undefined ? body.status : previousStatus;
-      const newPaymentStatus = body.paymentStatus !== undefined ? body.paymentStatus : previousPaymentStatus;
-      const newPaymentRef = body.paymentReference !== undefined ? body.paymentReference : (current.paymentReference || null);
-      const newAmountPaid = body.amountPaid !== undefined ? body.amountPaid : (newPaymentStatus === 'paid' ? current.total : (current.amountPaid || 0));
-
-      const updatedHistory: OrderStatusHistoryEntry[] = Array.isArray(current.statusHistory) ? [...current.statusHistory] : [];
-      const adminUser = body.adminUser || 'Administrator';
-
-      if (newStatus !== previousStatus || body.notes || body.statusNote) {
-        const auditNote = body.statusNote || body.notes || `Status changed from ${previousStatus} to ${newStatus}`;
-        updatedHistory.push({
-          id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          status: newStatus,
-          previousStatus,
-          timestamp: now.toISOString(),
-          note: auditNote,
-          updatedBy: adminUser
-        });
-      }
-
-      if (newPaymentStatus !== previousPaymentStatus || (newPaymentRef && newPaymentRef !== current.paymentReference)) {
-        updatedHistory.push({
-          id: `hist-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-          status: newStatus,
-          previousStatus,
-          timestamp: now.toISOString(),
-          note: `Payment status updated to ${newPaymentStatus.toUpperCase()}${newPaymentRef ? ` (Ref: ${newPaymentRef})` : ''} - Amount: Rs. ${newAmountPaid.toLocaleString()}`,
-          updatedBy: adminUser
-        });
-      }
-
-      const updateResult = await sql`
-        UPDATE tibra_orders
-        SET status = ${newStatus},
-            payment_status = ${newPaymentStatus},
-            payment_reference = ${newPaymentRef},
-            amount_paid = ${newAmountPaid},
-            delivery_courier = ${body.deliveryCourier !== undefined ? body.deliveryCourier : current.deliveryCourier || null},
-            tracking_number = ${body.trackingNumber !== undefined ? body.trackingNumber : current.trackingNumber || null},
-            notes = ${body.notes !== undefined ? body.notes : current.notes || null},
-            admin_notes = ${body.adminNotes !== undefined ? body.adminNotes : current.adminNotes || null},
-            status_history = ${JSON.stringify(updatedHistory)}::jsonb,
-            dispatch_blocked = ${body.dispatchBlocked !== undefined ? body.dispatchBlocked : current.dispatchBlocked},
-            dispatch_block_reason = ${body.dispatchBlockReason !== undefined ? body.dispatchBlockReason : current.dispatchBlockReason || null},
-            updated_at = NOW()
-        WHERE id = ${current.id}
-        RETURNING *;
-      `;
-
-      return res.status(200).json({
-        success: true,
-        order: rowToOrder(updateResult[0]),
-        storageEngine: 'postgresql_neon'
-      });
-    }
-
-    return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` });
-  } catch (err: any) {
-    console.error('[PostgreSQL Orders API Error]:', err);
-    return res.status(500).json({
-      success: false,
-      error: 'An internal error occurred during PostgreSQL database transaction.',
-      message: err?.message || 'Database error'
-    });
-  }
+  };
 }
+
+export default createOrdersHandler();

@@ -78,9 +78,9 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
       refreshAll();
     }).catch(err => console.warn('Could not sync orders on mount:', err));
 
-    // Periodic auto-sync every 12 seconds so new customer orders appear live
+    // Periodic incremental sync every 12 seconds (fetches only newly created or updated orders)
     const syncInterval = setInterval(() => {
-      storeService.syncOrdersFromApi().catch(() => {});
+      storeService.syncIncrementalOrders().catch(() => {});
     }, 12000);
 
     const handleOrders = () => refreshAll();

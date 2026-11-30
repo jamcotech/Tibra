@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict';
+import { createOrdersHandler } from '../api/orders.ts';
+
+/**
+ * Isolated In-Memory SQL Adapter mimicking Neon PostgreSQL tagged template queries
+ * for safe local functional & concurrency testing (never touches production DB).
+ */
+class IsolatedTestSql {
+  orders: any[] = [];
+  counters: Map<number, number> = new Map();
+  inventory: Map<string, { sku: string; stock: number }> = new Map([
+    ['TN-PRO-030', { sku: 'TN-PRO-030', stock: 5000 }],
+    ['TN-PRO-060-DUO', { sku: 'TN-PRO-060-DUO', stock: 5000 }],
+    ['TN-PRO-090-TRI', { sku: 'TN-PRO-090-TRI', stock: 5000 }]
+  ]);
+  simulateFailure = false;
+
+  // Tagged template executor
+  tag = async (strings: TemplateStringsArray, ...values: any[]): Promise<any[]> => {
+    // Simulate tiny async I/O latency (1-3ms) to test concurrency interleaving
+    await new Promise(r => setTimeout(r, 1));
+    if (this.simulateFailure) {
+      throw new Error('Simulated temporary database failure');
+    }
+
+    const sqlText = strings.join('?').replace(/\s+/g, ' ').trim();
+
+    // 1. Idempotency lookup
+    if (sqlText.startsWith('SELECT * FROM tibra_orders WHERE idempotency_key = ?')) {
+      const key = values[0];
+      return this.orders.filter(o => o.idempotency_key === key).slice(0, 1);
+    }
+
+    // 2. Single ID lookup
+    if (sqlText.startsWith('SELECT * FROM tibra_orders WHERE id = ?')) {
+      const id = values[0];
+      return this.orders.filter(o => o.id === id).slice(0, 1);
+    }
+
+    // 3. Bulk ID lookup
+    if (sqlText.startsWith('SELECT * FROM tibra_orders WHERE id = ANY(?)')) {
+      const ids = new Set(values[0] || []);
+      return this.orders.filter(o => ids.has(o.id));
+    }
+
+    // 4. Atomic stock decrement
+    if (sqlText.startsWith('UPDATE tibra_inventory SET stock = stock - ?')) {
+      const [qty, sku, minQty] = values;
+      const item = this.inventory.get(sku);
+      if (!item || item.stock < minQty) return [];
+      item.stock -= qty;
+      return [{ stock: item.stock }];
+    }
+
+    // 5. Stock rollback
+    if (sqlText.startsWith('UPDATE tibra_inventory SET stock = stock + ?')) {
+      const [qty, sku] = values;
+      const item = this.inventory.get(sku);
+      if (item) item.stock += qty;
+      return [];
+    }
+
+    // 6. Atomic yearly sequence counter
+    if (sqlText.startsWith('INSERT INTO tibra_order_counters')) {
+      const year = values[0];
+      const next = (this.counters.get(year) || 0) + 1;
+      this.counters.set(year, next);
+      return [{ last_seq: next }];
+    }
+
+    // 7. Insert order with ON CONFLICT (idempotency_key) DO NOTHING
+    if (sqlText.startsWith('INSERT INTO tibra_orders')) {
+      const idempotencyKey = values[28];
+      if (idempotencyKey && this.orders.some(o => o.idempotency_key === idempotencyKey)) {
+        return [];
+      }
+      const nowIso = new Date().toISOString();
+      const row = {
+        id: values[0],
+        order_number: values[1],
+        tracking_access_token: values[2],
+        date: values[3],
+        customer_name: values[4],
+        customer_phone: values[5],
+        alternate_phone: values[6],
+        customer_email: values[7],
+        shipping_address: values[8],
+        city: values[9],
+        payment_method: values[10],
+        payment_status: values[11],
+        payment_reference: values[12],
+        amount_paid: values[13],
+        items: values[14],
+        subtotal: values[15],
+        shipping_fee: values[16],
+        discount: values[17],
+        tax: values[18],
+        total: values[19],
+        status: 'pending',
+        delivery_courier: null,
+        tracking_number: null,
+        notes: values[20],
+        admin_notes: null,
+        marketing_attribution: values[21],
+        self_reported_source: values[22],
+        reorder_token_used: values[23],
+        whatsapp_confirmation_status: values[24],
+        whatsapp_delivery_status: values[25],
+        whatsapp_consent: values[26],
+        whatsapp_consent_timestamp: values[27],
+        whatsapp_consent_wording: 'v1.0',
+        whatsapp_confirmation_token: values[28], // shifted below if needed
+        dispatch_blocked: false,
+        idempotency_key: null as any,
+        status_history: values[31],
+        pricing_snapshot: values[32],
+        recovered_from_local_storage: false,
+        is_test_data: values[33],
+        whatsapp_retry_count: 0,
+        created_at: nowIso,
+        updated_at: nowIso
+      };
+      // Match exact parameter index for idempotencyKey (index 29 in api/orders.ts)
+      row.whatsapp_confirmation_token = values[28];
+      row.idempotency_key = values[29];
+      row.status_history = values[30];
+      row.pricing_snapshot = values[31];
+      row.is_test_data = values[32];
+
+      if (row.idempotency_key && this.orders.some(o => o.idempotency_key === row.idempotency_key)) {
+        return [];
+      }
+      this.orders.unshift(row);
+      return [row];
+    }
+
+    // 8. Paginated COUNT(*)
+    if (sqlText.startsWith('SELECT COUNT(*)::int as total FROM tibra_orders')) {
+      const [showTest, cutoffIso, , toIso, , statusVal, , searchPattern] = values;
+      const filtered = this.filterRows(showTest, cutoffIso, toIso, statusVal, searchPattern);
+      return [{ total: filtered.length }];
+    }
+
+    // 9. Paginated SELECT *
+    if (sqlText.includes('LIMIT ? OFFSET ?')) {
+      const showTest = values[0];
+      const cutoffIso = values[1];
+      const toIso = values[3];
+      const statusVal = values[5];
+      const searchPattern = values[7];
+      const limit = Number(values[values.length - 2]);
+      const offset = Number(values[values.length - 1]);
+      const filtered = this.filterRows(showTest, cutoffIso, toIso, statusVal, searchPattern);
+      return filtered.slice(offset, offset + limit);
+    }
+
+    // 10. Status counts GROUP BY
+    if (sqlText.startsWith('SELECT status, COUNT(*)::int as count FROM tibra_orders')) {
+      const [showTest, cutoffIso, , toIso] = values;
+      const filtered = this.filterRows(showTest, cutoffIso, toIso, null, null);
+      const map = new Map<string, number>();
+      for (const r of filtered) {
+        map.set(r.status, (map.get(r.status) || 0) + 1);
+      }
+      return Array.from(map.entries()).map(([status, count]) => ({ status, count }));
+    }
+
+    // 11. Incremental polling (?since=)
+    if (sqlText.includes('updated_at > ?')) {
+      const sinceIso = values[0];
+      return this.orders.filter(o => !o.is_test_data && o.updated_at > sinceIso);
+    }
+
+    // 12. Bulk status UPDATE
+    if (sqlText.startsWith('UPDATE tibra_orders SET status = ?')) {
+      const [targetStatus, historyJson, id, prevStatusCheck] = values;
+      const ord = this.orders.find(o => o.id === id && o.status !== prevStatusCheck);
+      if (ord) {
+        ord.status = targetStatus;
+        ord.status_history = historyJson;
+        ord.updated_at = new Date().toISOString();
+      }
+      return [];
+    }
+
+    // 13. WhatsApp retry / status UPDATE
+    if (sqlText.startsWith('UPDATE tibra_orders SET whatsapp_delivery_status = ?')) {
+      const [delivStatus, confStatus, sentAt, msgId, errMsg, id] = values;
+      const ord = this.orders.find(o => o.id === id);
+      if (ord) {
+        ord.whatsapp_delivery_status = delivStatus;
+        ord.whatsapp_confirmation_status = confStatus;
+        ord.whatsapp_sent_at = sentAt;
+        ord.whatsapp_message_id = msgId;
+        ord.whatsapp_last_error = errMsg;
+        ord.whatsapp_retry_count = (ord.whatsapp_retry_count || 0) + 1;
+        ord.updated_at = new Date().toISOString();
+        return [ord];
+      }
+      return [];
+    }
+
+    return [];
+  };
+
+  private filterRows(showTest: boolean, cutoffIso: string | null, toIso: string | null, statusVal: string | null, searchPattern: string | null) {
+    return this.orders.filter(o => {
+      if (!showTest && o.is_test_data) return false;
+      if (cutoffIso && o.created_at < cutoffIso) return false;
+      if (toIso && o.created_at > toIso) return false;
+      if (statusVal && o.status !== statusVal) return false;
+      if (searchPattern) {
+        const q = searchPattern.replace(/%/g, '').toLowerCase();
+        const hay = `${o.order_number} ${o.customer_phone} ${o.customer_name} ${o.city}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+}
+
+function invokeHandler(handler: any, { method = 'GET', url = '/api/orders', headers = {}, body = undefined }: any) {
+  return new Promise<{ statusCode: number; body: any; durationMs: number }>((resolve) => {
+    const start = performance.now();
+    let statusCode = 200;
+    const resHeaders: Record<string, string> = {};
+    const res = {
+      setHeader: (k: string, v: string) => { resHeaders[k] = v; },
+      status: (code: number) => {
+        statusCode = code;
+        return res;
+      },
+      json: (data: any) => {
+        resolve({ statusCode, body: data, durationMs: performance.now() - start });
+      },
+      end: () => {
+        resolve({ statusCode, body: null, durationMs: performance.now() - start });
+      }
+    };
+    const req = {
+      method,
+      url,
+      headers: { host: 'localhost', ...headers },
+      body
+    };
+    handler(req, res);
+  });
+}
+
+function percentile(sorted: number[], p: number): number {
+  if (sorted.length === 0) return 0;
+  const idx = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
+  return Number(sorted[idx].toFixed(2));
+}
+
+async function runTests() {
+  const db = new IsolatedTestSql();
+  let whatsappShouldFail = false;
+
+  const handler = createOrdersHandler({
+    getSql: async () => db.tag,
+    disableRateLimit: true,
+    sendWhatsApp: async (order) => {
+      if (whatsappShouldFail) {
+        return { dispatched: false, status: 'failed', confirmationStatus: 'message_failed', error: 'Mock Meta 503' };
+      }
+      return { dispatched: true, status: 'sent', confirmationStatus: 'pending_confirmation', messageId: `mock_wamid_${order.orderNumber}` };
+    }
+  });
+
+  console.log('--- 1. FUNCTIONAL TESTS ---');
+
+  // Test A: Sequential Order Numbering & Trusted Server-Side Price Calculation
+  const tamperedRes = await invokeHandler(handler, {
+    method: 'POST',
+    body: {
+      customerName: 'Test Buyer One',
+      customerPhone: '03001234567',
+      shippingAddress: 'House 10, Gulberg, Lahore',
+      city: 'Lahore',
+      orderNumber: 'TN-FAKE-9999', // Should be ignored!
+      items: [{ productId: 'tibra-natural-joint-oil-30ml', quantity: 1, price: 1 }], // Price tampered to Rs. 1!
+      total: 1,
+      idempotencyKey: 'idem-func-1'
+    }
+  });
+  assert.equal(tamperedRes.statusCode, 201);
+  assert.equal(tamperedRes.body.order.orderNumber, `TN-${new Date().getFullYear()}-000001`);
+  assert.equal(tamperedRes.body.order.subtotal, 1500, 'Server must enforce canonical price 1500');
+  assert.equal(tamperedRes.body.order.shippingFee, 200, 'Server must add 200 shipping below 2600');
+  assert.equal(tamperedRes.body.order.total, 1700, 'Server must compute total 1700');
+  console.log('✓ Sequential TN-YYYY-000001 & server-side pricing validation passed');
+
+  // Test B: Double-Click / Simultaneous Same Idempotency Key (5 concurrent requests)
+  const stockBeforeIdem = db.inventory.get('TN-PRO-060-DUO')!.stock;
+  const doubleClicks = await Promise.all(
+    Array.from({ length: 5 }, () =>
+      invokeHandler(handler, {
+        method: 'POST',
+        body: {
+          customerName: 'Double Click User',
+          customerPhone: '03219876543',
+          shippingAddress: 'Street 5, Clifton, Karachi',
+          city: 'Karachi',
+          items: [{ productId: 'tibra-natural-joint-oil-bundle-2', quantity: 1 }],
+          idempotencyKey: 'idem-double-click-xyz'
+        }
+      })
+    )
+  );
+  const uniqueOrderNums = new Set(doubleClicks.map(r => r.body.order.orderNumber));
+  assert.equal(uniqueOrderNums.size, 1, 'All 5 simultaneous retries with same idempotencyKey must return the exact same order');
+  assert.equal(db.inventory.get('TN-PRO-060-DUO')!.stock, stockBeforeIdem - 1, 'Stock must only be deducted once');
+  console.log('✓ Simultaneous idempotency deduplication & single stock deduction passed');
+
+  // Test C: WhatsApp Failure Isolation + Retry
+  whatsappShouldFail = true;
+  const waFailRes = await invokeHandler(handler, {
+    method: 'POST',
+    body: {
+      customerName: 'WA Failure Isolation',
+      customerPhone: '03331112233',
+      shippingAddress: 'Sector F-8, Islamabad',
+      city: 'Islamabad',
+      items: [{ productId: 'tibra-natural-joint-oil-family-pack', quantity: 1 }],
+      idempotencyKey: 'idem-wa-fail-1'
+    }
+  });
+  assert.equal(waFailRes.statusCode, 201, 'Order must succeed even when WhatsApp fails');
+  await new Promise(r => setTimeout(r, 20)); // wait for async post-commit WA attempt
+  const storedOrder = db.orders.find(o => o.id === waFailRes.body.order.id);
+  assert.equal(storedOrder.whatsapp_delivery_status, 'failed');
+
+  // Now recover WhatsApp and retry
+  whatsappShouldFail = false;
+  const retryRes = await invokeHandler(handler, {
+    method: 'POST',
+    url: '/api/orders?action=retry_whatsapp',
+    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    body: { action: 'retry_whatsapp', id: storedOrder.id }
+  });
+  assert.equal(retryRes.statusCode, 200);
+  assert.equal(retryRes.body.success, true);
+  assert.equal(retryRes.body.order.whatsappDeliveryStatus, 'sent');
+  console.log('✓ WhatsApp failure isolation & safe retry passed');
+
+  // Test D: Temporary DB Failure Handling
+  db.simulateFailure = true;
+  const dbFailRes = await invokeHandler(handler, {
+    method: 'POST',
+    body: {
+      customerName: 'DB Fail User',
+      customerPhone: '03005556677',
+      shippingAddress: 'Model Town, Lahore',
+      city: 'Lahore',
+      items: [{ productId: 'tibra-natural-joint-oil-30ml', quantity: 1 }],
+      idempotencyKey: 'idem-db-fail'
+    }
+  });
+  assert.equal(dbFailRes.statusCode, 500);
+  assert.equal(dbFailRes.body.success, false);
+  db.simulateFailure = false;
+  console.log('✓ Temporary DB failure returns safe 500 error without crashing');
+
+  // Test E: Admin Security Check & Bulk Status Update
+  const unauthBulk = await invokeHandler(handler, {
+    method: 'PATCH',
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
+  });
+  assert.equal(unauthBulk.statusCode, 401, 'Unauthorized bulk update must return 401');
+
+  const authBulk = await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved', adminUser: 'QA Admin' }
+  });
+  assert.equal(authBulk.statusCode, 200);
+  assert.equal(authBulk.body.updatedCount, 1);
+
+  // Repeat same bulk update -> must skip duplicate processing
+  const repeatBulk = await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
+  });
+  assert.equal(repeatBulk.body.updatedCount, 0);
+  assert.equal(repeatBulk.body.skippedAlreadyInStatus.length, 1);
+  console.log('✓ Admin authorization & idempotent bulk status update passed');
+
+  console.log('\n--- 2. CONCURRENT LOAD TESTS (10, 25, 50, 100 SIMULTANEOUS CHECKOUTS) ---');
+  for (const concurrency of [10, 25, 50, 100]) {
+    const startBatch = performance.now();
+    const results = await Promise.all(
+      Array.from({ length: concurrency }, (_, idx) =>
+        invokeHandler(handler, {
+          method: 'POST',
+          body: {
+            customerName: `Synthetic Customer ${concurrency}-${idx}`,
+            customerPhone: `0300${String(1000000 + idx).slice(0, 7)}`,
+            shippingAddress: `House ${idx + 1}, DHA Phase 6, Lahore`,
+            city: 'Lahore',
+            items: [{ productId: 'tibra-natural-joint-oil-30ml', quantity: 1 }],
+            idempotencyKey: `load-${concurrency}-${idx}-${Date.now()}`
+          }
+        })
+      )
+    );
+    const totalBatchMs = Number((performance.now() - startBatch).toFixed(2));
+    const durations = results.map(r => r.durationMs).sort((a, b) => a - b);
+    const successes = results.filter(r => r.statusCode === 201 && r.body.success);
+    const orderNumbers = new Set(successes.map(r => r.body.order.orderNumber));
+    const duplicates = successes.length - orderNumbers.size;
+
+    assert.equal(successes.length, concurrency, `All ${concurrency} concurrent requests must succeed`);
+    assert.equal(duplicates, 0, 'Zero duplicate order numbers allowed');
+
+    console.log(
+      `Concurrency=${concurrency} | Success=${((successes.length / concurrency) * 100).toFixed(0)}% | ` +
+      `Duplicates=${duplicates} | p50=${percentile(durations, 50)}ms | p95=${percentile(durations, 95)}ms | ` +
+      `p99=${percentile(durations, 99)}ms | BatchTotal=${totalBatchMs}ms`
+    );
+  }
+
+  // Test F: Admin Server-Side Pagination at 188+ orders
+  const page1 = await invokeHandler(handler, {
+    method: 'GET',
+    url: '/api/orders?paginated=true&page=1&limit=50&days=30',
+    headers: { 'x-admin-token': 'purefix_admin_2026' }
+  });
+  assert.equal(page1.statusCode, 200);
+  assert.equal(page1.body.orders.length, 50);
+  assert.equal(page1.body.pagination.totalCount, db.orders.length);
+  console.log(`\n✓ Admin Server-Side Pagination verified: 50/page returned out of ${db.orders.length} total orders in ${page1.durationMs.toFixed(2)}ms`);
+  console.log('\nALL TESTS PASSED!');
+}
+
+runTests().catch((err) => {
+  console.error('TEST SUITE FAILED:', err);
+  process.exit(1);
+});

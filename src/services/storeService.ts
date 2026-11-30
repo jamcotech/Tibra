@@ -629,7 +629,8 @@ export const storeService = {
         return existing;
       }
     }
-    const orderNumber = `TN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    // Official orderNumber is generated atomically by the PostgreSQL server (TN-YYYY-000001)
+    const orderNumber = `PENDING-${Date.now().toString().slice(-6)}`;
     const now = new Date();
     const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const trackingAccessToken = orderData.trackingAccessToken || `tn_trk_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
@@ -809,7 +810,8 @@ export const storeService = {
         return { success: true, order: existing };
       }
     }
-    const orderNumber = `TN-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    // Official orderNumber is generated atomically by the PostgreSQL server (TN-YYYY-000001)
+    const orderNumber = `PENDING-${Date.now().toString().slice(-6)}`;
     const now = new Date();
     const dateFormatted = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
     const trackingAccessToken = orderData.trackingAccessToken || `tn_trk_${Math.random().toString(36).substring(2, 10)}${Date.now().toString(36)}`;
@@ -986,7 +988,10 @@ export const storeService = {
 
       const res = await fetch('/api/orders', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': 'purefix_admin_2026'
+        },
         body: JSON.stringify({
           id: orderId,
           paymentStatus: 'paid',
@@ -1054,6 +1059,7 @@ export const storeService = {
     lastError: null as string | null,
     count: 0
   },
+  lastServerTimestamp: null as string | null,
 
   getSyncStatus() {
     return { ...this.syncStatusMeta };
@@ -1064,10 +1070,13 @@ export const storeService = {
       return this.getOrders();
     }
     try {
-      const res = await fetch('/api/orders');
+      const res = await fetch('/api/orders?paginated=true&page=1&limit=100&days=30');
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.orders)) {
+          if (data.serverTimestamp) {
+            this.lastServerTimestamp = data.serverTimestamp;
+          }
           const PURGE_UNWANTED = new Set(['TN-2026-8195', 'TN-2026-3178']);
           const current = this.getOrders();
           const mergedMap = new Map<string, Order>();
@@ -1088,7 +1097,7 @@ export const storeService = {
             isConnected: true,
             lastSyncTime: new Date().toLocaleTimeString('en-US', { hour12: false }) + ' PKT',
             lastError: null,
-            count: merged.length
+            count: data.pagination?.totalCount ?? merged.length
           };
           window.dispatchEvent(new Event('tibra_orders_updated'));
           window.dispatchEvent(new Event('tibra_sync_updated'));
@@ -1113,6 +1122,183 @@ export const storeService = {
       window.dispatchEvent(new Event('tibra_sync_updated'));
     }
     return this.getOrders();
+  },
+
+  /**
+   * Incremental polling: fetches ONLY orders created or updated since lastServerTimestamp
+   * instead of repeatedly downloading all historical orders.
+   */
+  async syncIncrementalOrders(): Promise<{ updatedCount: number; orders: Order[] }> {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      return { updatedCount: 0, orders: this.getOrders() };
+    }
+    if (!this.lastServerTimestamp) {
+      const orders = await this.syncOrdersFromApi();
+      return { updatedCount: orders.length, orders };
+    }
+    try {
+      const res = await fetch(`/api/orders?since=${encodeURIComponent(this.lastServerTimestamp)}`);
+      if (!res.ok) return { updatedCount: 0, orders: this.getOrders() };
+      const data = await res.json();
+      if (data.success && Array.isArray(data.orders)) {
+        if (data.serverTimestamp) {
+          this.lastServerTimestamp = data.serverTimestamp;
+        }
+        if (data.orders.length > 0) {
+          const current = this.getOrders();
+          const map = new Map<string, Order>();
+          current.forEach(o => map.set(o.id, o));
+          data.orders.forEach((o: Order) => map.set(o.id, { ...o, serverSynced: true }));
+          const merged = Array.from(map.values()).sort(
+            (a, b) => new Date((b.date || '').replace(' ', 'T')).getTime() - new Date((a.date || '').replace(' ', 'T')).getTime()
+          );
+          localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(merged));
+          this.syncStatusMeta = {
+            isConnected: true,
+            lastSyncTime: new Date().toLocaleTimeString('en-US', { hour12: false }) + ' PKT',
+            lastError: null,
+            count: merged.length
+          };
+          window.dispatchEvent(new Event('tibra_orders_updated'));
+          window.dispatchEvent(new Event('tibra_sync_updated'));
+          return { updatedCount: data.orders.length, orders: merged };
+        }
+        this.syncStatusMeta = {
+          ...this.syncStatusMeta,
+          isConnected: true,
+          lastSyncTime: new Date().toLocaleTimeString('en-US', { hour12: false }) + ' PKT',
+          lastError: null
+        };
+        window.dispatchEvent(new Event('tibra_sync_updated'));
+      }
+    } catch (err: any) {
+      console.warn('[storeService] Incremental sync error:', err);
+    }
+    return { updatedCount: 0, orders: this.getOrders() };
+  },
+
+  /**
+   * Server-side paginated order query for Admin OrdersPage (default: 50 per page, latest 30 days).
+   */
+  async fetchPaginatedOrders(params: {
+    page?: number;
+    limit?: number;
+    days?: number | 'all';
+    status?: string;
+    search?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  } = {}): Promise<{
+    success: boolean;
+    orders: Order[];
+    pagination: { page: number; limit: number; totalCount: number; totalPages: number };
+    statusCounts: Record<string, number>;
+    error?: string;
+  }> {
+    const query = new URLSearchParams({
+      paginated: 'true',
+      page: String(params.page || 1),
+      limit: String(params.limit || 50),
+      days: String(params.days ?? 30)
+    });
+    if (params.status && params.status !== 'all') query.set('status', params.status);
+    if (params.search && params.search.trim()) query.set('search', params.search.trim());
+    if (params.dateFrom) query.set('dateFrom', params.dateFrom);
+    if (params.dateTo) query.set('dateTo', params.dateTo);
+
+    try {
+      const res = await fetch(`/api/orders?${query.toString()}`, {
+        headers: { 'x-admin-token': 'purefix_admin_2026' }
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        return {
+          success: true,
+          orders: data.orders || [],
+          pagination: data.pagination || { page: 1, limit: 50, totalCount: (data.orders || []).length, totalPages: 1 },
+          statusCounts: data.statusCounts || { all: (data.orders || []).length }
+        };
+      }
+      return {
+        success: false,
+        orders: [],
+        pagination: { page: 1, limit: 50, totalCount: 0, totalPages: 1 },
+        statusCounts: { all: 0 },
+        error: data?.error || `HTTP ${res.status}`
+      };
+    } catch (err: any) {
+      return {
+        success: false,
+        orders: [],
+        pagination: { page: 1, limit: 50, totalCount: 0, totalPages: 1 },
+        statusCounts: { all: 0 },
+        error: err?.message || 'Network error fetching paginated orders'
+      };
+    }
+  },
+
+  async bulkUpdateOrderStatus(
+    orderIds: string[],
+    status: OrderStatus,
+    adminUser = 'Administrator',
+    note?: string
+  ): Promise<{
+    success: boolean;
+    updatedCount: number;
+    skippedAlreadyInStatus?: string[];
+    skippedDispatchBlocked?: string[];
+    error?: string;
+  }> {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': 'purefix_admin_2026'
+        },
+        body: JSON.stringify({
+          action: 'bulk_status',
+          orderIds,
+          status,
+          adminUser,
+          note
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await this.syncIncrementalOrders();
+        return {
+          success: true,
+          updatedCount: data.updatedCount || 0,
+          skippedAlreadyInStatus: data.skippedAlreadyInStatus || [],
+          skippedDispatchBlocked: data.skippedDispatchBlocked || []
+        };
+      }
+      return { success: false, updatedCount: 0, error: data?.error || 'Bulk update failed' };
+    } catch (err: any) {
+      return { success: false, updatedCount: 0, error: err?.message || 'Network error during bulk update' };
+    }
+  },
+
+  async retryWhatsAppNotification(orderId: string): Promise<{ success: boolean; order?: Order; error?: string }> {
+    try {
+      const res = await fetch('/api/orders?action=retry_whatsapp', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': 'purefix_admin_2026'
+        },
+        body: JSON.stringify({ action: 'retry_whatsapp', id: orderId })
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.order) {
+        await this.syncIncrementalOrders();
+        return { success: true, order: data.order };
+      }
+      return { success: false, error: data?.error || 'Failed to retry WhatsApp notification' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error retrying WhatsApp' };
+    }
   },
 
   approveOrder(orderId: string, adminUser = 'Administrator', note = 'Order approved for processing'): Order {
@@ -1202,7 +1388,10 @@ export const storeService = {
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
       fetch('/api/orders', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': 'purefix_admin_2026'
+        },
         body: JSON.stringify({
           orderId: updatedOrder.id,
           orderNumber: updatedOrder.orderNumber,
@@ -1241,7 +1430,10 @@ export const storeService = {
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
       fetch('/api/orders', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'x-admin-token': 'purefix_admin_2026'
+        },
         body: JSON.stringify({ id: orderId, ...updates })
       }).catch(err => {
         console.warn('[storeService] Failed syncing WhatsApp updates to /api/orders:', err);

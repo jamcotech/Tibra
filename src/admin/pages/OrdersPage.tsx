@@ -82,7 +82,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 }) => {
   const [activeStatusTab, setActiveStatusTab] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | 'month' | 'custom'>('all');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7days' | '30days' | 'month' | 'custom'>('30days');
   const [customFromDate, setCustomFromDate] = useState<string>('');
   const [customToDate, setCustomToDate] = useState<string>('');
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'pending'>('all');
@@ -96,6 +96,64 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncStatus, setSyncStatus] = useState(() => storeService.getSyncStatus());
   const ordersTableRef = useRef<HTMLDivElement>(null);
+
+  // Server-side pagination state (default: 50 orders per page, latest 30 days)
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [serverOrders, setServerOrders] = useState<Order[] | null>(null);
+  const [paginationMeta, setPaginationMeta] = useState<{ page: number; limit: number; totalCount: number; totalPages: number }>({
+    page: 1,
+    limit: 50,
+    totalCount: orders.length,
+    totalPages: 1
+  });
+  const [isLoadingPage, setIsLoadingPage] = useState<boolean>(false);
+
+  // Bulk Status Update state
+  const [bulkStatusTarget, setBulkStatusTarget] = useState<OrderStatus>('approved');
+  const [showBulkConfirmModal, setShowBulkConfirmModal] = useState<boolean>(false);
+  const [isBulkUpdating, setIsBulkUpdating] = useState<boolean>(false);
+
+  const loadPaginatedFromServer = React.useCallback(async (pageToLoad: number) => {
+    setIsLoadingPage(true);
+    try {
+      const daysParam: number | 'all' =
+        dateFilter === 'all' ? 'all' :
+        dateFilter === 'today' ? 1 :
+        dateFilter === '7days' ? 7 :
+        dateFilter === '30days' ? 30 :
+        dateFilter === 'month' ? 31 : 'all';
+
+      const res = await storeService.fetchPaginatedOrders({
+        page: pageToLoad,
+        limit: 50,
+        days: daysParam,
+        status: activeStatusTab,
+        search: searchQuery,
+        dateFrom: dateFilter === 'custom' ? customFromDate : undefined,
+        dateTo: dateFilter === 'custom' ? customToDate : undefined
+      });
+      if (res.success) {
+        setServerOrders(res.orders);
+        setPaginationMeta(res.pagination);
+      }
+    } catch (e) {
+      console.warn('[OrdersPage] Paginated fetch fallback to local state:', e);
+    } finally {
+      setIsLoadingPage(false);
+    }
+  }, [dateFilter, activeStatusTab, searchQuery, customFromDate, customToDate]);
+
+  React.useEffect(() => {
+    const timer = setTimeout(() => {
+      loadPaginatedFromServer(currentPage);
+    }, searchQuery ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [currentPage, loadPaginatedFromServer, searchQuery]);
+
+  // Reset to page 1 when filters change
+  React.useEffect(() => {
+    setCurrentPage(1);
+  }, [activeStatusTab, dateFilter, customFromDate, customToDate, searchQuery]);
 
   React.useEffect(() => {
     const handleSyncUpdate = () => {
@@ -565,7 +623,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
   // Filtered and Sorted Orders
   const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
+    const baseList = serverOrders !== null ? serverOrders : orders;
+    return baseList.filter((order) => {
       // Status filter
       if (activeStatusTab !== 'all') {
         if (activeStatusTab === 'approved' && (order.status === 'approved' || order.status === 'confirmed')) {
@@ -639,6 +698,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         } else if (dateFilter === '7days') {
           const diffDays = (now.getTime() - orderDate.getTime()) / (1000 * 3600 * 24);
           if (diffDays > 7) return false;
+        } else if (dateFilter === '30days') {
+          const diffDays = (now.getTime() - orderDate.getTime()) / (1000 * 3600 * 24);
+          if (diffDays > 30) return false;
         } else if (dateFilter === 'month') {
           if (orderDate.getMonth() !== now.getMonth() || orderDate.getFullYear() !== now.getFullYear()) return false;
         } else if (dateFilter === 'custom') {
@@ -673,7 +735,30 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       const timeB = new Date(b.date.replace(' ', 'T')).getTime();
       return sortOrder === 'desc' ? timeB - timeA : timeA - timeB;
     });
-  }, [orders, activeStatusTab, paymentFilter, sourceFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
+  }, [orders, serverOrders, activeStatusTab, paymentFilter, sourceFilter, dateFilter, customFromDate, customToDate, searchQuery, sortOrder]);
+
+  const handleConfirmBulkStatus = async () => {
+    if (selectedOrderIds.length === 0) return;
+    setIsBulkUpdating(true);
+    try {
+      const res = await storeService.bulkUpdateOrderStatus(selectedOrderIds, bulkStatusTarget, 'Administrator');
+      if (res.success) {
+        const skippedMsg = [
+          res.skippedAlreadyInStatus?.length ? `${res.skippedAlreadyInStatus.length} already ${bulkStatusTarget}` : '',
+          res.skippedDispatchBlocked?.length ? `${res.skippedDispatchBlocked.length} blocked by customer cancellation` : ''
+        ].filter(Boolean).join(', ');
+        showFeedback(`Updated ${res.updatedCount} order(s) to ${bulkStatusTarget.toUpperCase()}${skippedMsg ? ` (${skippedMsg})` : ''}.`);
+        setSelectedOrderIds([]);
+        setShowBulkConfirmModal(false);
+        await loadPaginatedFromServer(currentPage);
+        onRefresh();
+      } else {
+        showFeedback(res.error || 'Bulk status update failed', 'error');
+      }
+    } finally {
+      setIsBulkUpdating(false);
+    }
+  };
 
   // Bulk Selection Handlers
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -883,6 +968,26 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 <Printer className="w-4 h-4 text-[#748C48]" />
                 <span>Print Selected</span>
               </button>
+
+              <div className="flex items-center gap-1.5 bg-white border border-zinc-300 rounded-xl px-2 py-1 shadow-2xs">
+                <select
+                  value={bulkStatusTarget}
+                  onChange={(e) => setBulkStatusTarget(e.target.value as OrderStatus)}
+                  className="bg-transparent text-xs font-semibold text-zinc-800 outline-none cursor-pointer"
+                >
+                  <option value="approved">Approve Selected</option>
+                  <option value="packed">Mark Packed</option>
+                  <option value="dispatched">Mark Dispatched</option>
+                  <option value="delivered">Mark Delivered</option>
+                  <option value="cancelled">Cancel Selected</option>
+                </select>
+                <button
+                  onClick={() => setShowBulkConfirmModal(true)}
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold bg-[#252E15] hover:bg-[#354220] text-white transition cursor-pointer"
+                >
+                  Apply ({selectedOrderIds.length})
+                </button>
+              </div>
             </>
           )}
 
@@ -1303,6 +1408,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   onChange={(e) => setDateFilter(e.target.value as any)}
                   className="bg-transparent text-xs text-zinc-800 outline-none cursor-pointer font-medium"
                 >
+                  <option value="30days">Last 30 Days</option>
                   <option value="all">All Dates</option>
                   <option value="today">Today</option>
                   <option value="7days">Last 7 Days</option>
@@ -1583,7 +1689,67 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
             </tbody>
           </table>
         </div>
+
+        {/* Server-Side Pagination Controls */}
+        <div className="px-5 py-3.5 border-t border-zinc-200 bg-zinc-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+          <div className="text-zinc-600 font-medium">
+            {isLoadingPage ? (
+              <span>Loading orders...</span>
+            ) : (
+              <span>
+                Showing <strong>{filteredOrders.length}</strong> of <strong>{paginationMeta.totalCount}</strong> orders
+                {' • '}Page <strong>{paginationMeta.page}</strong> of <strong>{paginationMeta.totalPages}</strong> (50/page)
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+              disabled={paginationMeta.page <= 1 || isLoadingPage}
+              className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Previous
+            </button>
+            <button
+              onClick={() => setCurrentPage(p => Math.min(paginationMeta.totalPages, p + 1))}
+              disabled={paginationMeta.page >= paginationMeta.totalPages || isLoadingPage}
+              className="px-3 py-1.5 rounded-lg border border-zinc-300 bg-white text-zinc-700 font-semibold hover:bg-zinc-100 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+            >
+              Next
+            </button>
+          </div>
+        </div>
       </div>
+
+      {/* Bulk Status Update Confirmation Modal */}
+      {showBulkConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-zinc-200 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 className="text-lg font-bold text-[#252E15] font-serif">Confirm Bulk Status Update</h3>
+            <p className="text-xs text-zinc-600 leading-relaxed">
+              You are about to update <strong>{selectedOrderIds.length}</strong> selected order(s) to{' '}
+              <span className="font-bold uppercase text-[#748C48]">{bulkStatusTarget}</span>.
+              Orders already in this status or blocked by customer cancellation will be safely skipped.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setShowBulkConfirmModal(false)}
+                disabled={isBulkUpdating}
+                className="px-4 py-2 rounded-xl text-xs font-semibold bg-zinc-100 hover:bg-zinc-200 text-zinc-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmBulkStatus}
+                disabled={isBulkUpdating}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-[#748C48] hover:bg-[#5F7339] text-white cursor-pointer disabled:opacity-50"
+              >
+                {isBulkUpdating ? 'Updating...' : 'Confirm & Update'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Screen-Fixed Bottom Horizontal Scrollbar */}
       <ScreenHorizontalScrollbar targetRef={ordersTableRef} />
