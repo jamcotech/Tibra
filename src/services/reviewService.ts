@@ -46,11 +46,21 @@ class ReviewService {
   }
 
   public getCachedReviews(): CustomerReview[] {
-    return this.memoryPublicReviews;
+    return Array.isArray(this.memoryPublicReviews) ? this.memoryPublicReviews : [];
   }
 
   public getCachedStats(): ReviewStats {
-    return this.memoryStats;
+    if (this.memoryStats && typeof this.memoryStats.approvedCount === 'number') {
+      return this.memoryStats;
+    }
+    return {
+      averageRating: 5,
+      totalReviews: 0,
+      approvedCount: 0,
+      pendingCount: 0,
+      rejectedCount: 0,
+      ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+    };
   }
 
   /**

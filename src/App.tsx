@@ -1,4 +1,4 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense, Component, type ReactNode, type ErrorInfo } from 'react';
 import { ShopProvider, useShop, parsePathnameToView } from './context/ShopContext';
 import { Navbar } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
@@ -10,6 +10,37 @@ import { SeoHead } from './components/SeoHead';
 import { BLOG_POSTS } from './data/blogArticles';
 import { attributionService } from './services/attributionService';
 import { storeService } from './services/storeService';
+
+interface ErrorBoundaryProps {
+  children: ReactNode;
+  fallback?: ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+}
+
+class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
+  constructor(props: ErrorBoundaryProps) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): ErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
+    console.warn('Caught UI error in ErrorBoundary:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback || null;
+    }
+    return this.props.children;
+  }
+}
 
 // Code-split below-the-fold homepage sections to drastically minimize initial JavaScript execution & TBT
 const ProductAnatomySection = lazy(() => import('./components/ProductAnatomySection').then(m => ({ default: m.ProductAnatomySection })));
@@ -133,42 +164,45 @@ function ShopAppContent() {
             <HeroSection onOpenOrderModal={handleOpenOrderModal} />
 
             {/* Below-the-fold sections wrapped in Suspense for zero main-thread blocking on initial paint */}
-            <Suspense fallback={null}>
-              {/* Section 2: 3D Product Anatomy & Motion */}
-              <ProductAnatomySection />
+            <ErrorBoundary>
+              <Suspense fallback={null}>
+                {/* Section 2: 3D Product Anatomy & Motion */}
+                <ProductAnatomySection />
 
-              {/* Section 3: Verified Botanical Ingredients */}
-              <IngredientsSection />
+                {/* Section 3: Verified Botanical Ingredients */}
+                <IngredientsSection />
 
-              {/* Section 4: Target Relief Areas & Verified Benefits */}
-              <BenefitsTargetSection />
+                {/* Section 4: Target Relief Areas & Verified Benefits */}
+                <BenefitsTargetSection />
 
-              {/* Section 5: Your Everyday Botanical Ritual Showcase & Order CTA */}
-              <FinalCtaSection onOpenOrderModal={handleOpenOrderModal} />
+                {/* Section 5: Your Everyday Botanical Ritual Showcase & Order CTA */}
+                <FinalCtaSection onOpenOrderModal={handleOpenOrderModal} />
 
-              {/* Section 6: Official Box & Bottle Packaging Showcase */}
-              <PackagingShowcaseSection />
+                {/* Section 6: Official Box & Bottle Packaging Showcase */}
+                <PackagingShowcaseSection />
 
-              {/* Section 7: The Daily Application Ritual */}
-              <RitualUsageSection />
+                {/* Section 7: The Daily Application Ritual */}
+                <RitualUsageSection />
 
-              {/* Section 8: TIBRA NATURALS Brand Heritage */}
-              <BrandStorySection />
+                {/* Section 8: TIBRA NATURALS Brand Heritage */}
+                <BrandStorySection />
 
-              {/* Section 9: Real Customer Reviews & Feedback Slider (Marquee Left-to-Right) */}
-              <CustomerReviewsSection onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)} />
+                {/* Section 9: Real Customer Reviews & Feedback Slider (Marquee Left-to-Right) */}
+                <CustomerReviewsSection onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)} />
 
-              {/* Section 10: Latest from Our Blog Preview */}
-              <LatestBlogSection />
+                {/* Section 10: Latest from Our Blog Preview */}
+                <LatestBlogSection />
 
-              {/* Section 10: Frequently Asked Questions */}
-              <FAQSection />
-            </Suspense>
+                {/* Section 10: Frequently Asked Questions */}
+                <FAQSection />
+              </Suspense>
+            </ErrorBoundary>
           </>
         )}
 
         {/* Dedicated Inner Pages (Suspense-wrapped code-split routes with stable min-h-screen to eliminate CLS) */}
-        <Suspense fallback={<div className="min-h-screen bg-[#FAF8F5]" />}>
+        <ErrorBoundary fallback={<div className="min-h-screen bg-[#FAF8F5] flex items-center justify-center text-botanical-900 text-sm">Loading page...</div>}>
+          <Suspense fallback={<div className="min-h-screen bg-[#FAF8F5]" />}>
           {currentView === 'products' && (
             <ProductsPage onOpenOrderModal={handleOpenOrderModal} />
           )}
@@ -202,6 +236,7 @@ function ShopAppContent() {
           {currentView === 'order-success' && <OrderSuccessPage />}
           {currentView === 'track-order' && <TrackOrderPage />}
         </Suspense>
+      </ErrorBoundary>
       </main>
 
       {/* Footer */}

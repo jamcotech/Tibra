@@ -110,9 +110,22 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
     };
   }, [reviews, stats]);
 
+  // Ensure safe fallbacks for reviews and stats to prevent any runtime rendering crashes
+  const safeReviews = Array.isArray(reviews) ? reviews : [];
+  const safeStats = stats && typeof stats.approvedCount === 'number'
+    ? stats
+    : {
+        averageRating: 5,
+        totalReviews: 0,
+        approvedCount: 0,
+        pendingCount: 0,
+        rejectedCount: 0,
+        ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+      };
+
   // For seamless infinite loop, duplicate reviews array if we have reviews
-  const duplicatedReviews = reviews.length > 0
-    ? [...reviews, ...reviews, ...reviews, ...reviews]
+  const duplicatedReviews = safeReviews.length > 0
+    ? [...safeReviews, ...safeReviews, ...safeReviews, ...safeReviews]
     : [];
 
   return (
@@ -144,7 +157,7 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 bg-white/90 backdrop-blur-md p-4 sm:p-5 rounded-3xl border border-cream-300 shadow-sm">
             <div className="flex items-center gap-3 pr-4 border-b sm:border-b-0 sm:border-r border-cream-200 pb-3 sm:pb-0 w-full sm:w-auto">
               <div className="text-3xl sm:text-4xl font-bold text-botanical-950 font-serif font-mono">
-                {stats.approvedCount > 0 ? stats.averageRating.toFixed(1) : '5.0'}
+                {safeStats.approvedCount > 0 ? (Number(safeStats.averageRating) || 5).toFixed(1) : '5.0'}
               </div>
               <div>
                 <div className="flex items-center gap-1">
@@ -152,7 +165,7 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
                     <Star
                       key={st}
                       className={`w-4 h-4 ${
-                        st <= Math.round(stats.approvedCount > 0 ? stats.averageRating : 5)
+                        st <= Math.round(safeStats.approvedCount > 0 ? (Number(safeStats.averageRating) || 5) : 5)
                           ? 'fill-amber-400 text-amber-400'
                           : 'text-stone-300'
                       }`}
@@ -160,7 +173,7 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
                   ))}
                 </div>
                 <div className="text-[11px] text-botanical-600 font-medium mt-0.5">
-                  Based on <strong>{stats.approvedCount}</strong> verified review{stats.approvedCount !== 1 ? 's' : ''}
+                  Based on <strong>{safeStats.approvedCount}</strong> verified review{safeStats.approvedCount !== 1 ? 's' : ''}
                 </div>
               </div>
             </div>
@@ -176,7 +189,7 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
         </div>
 
         {/* Empty State when no approved reviews yet */}
-        {reviews.length === 0 ? (
+        {safeReviews.length === 0 ? (
           <div className="text-center py-16 px-4 bg-white/70 backdrop-blur-sm rounded-3xl border border-dashed border-cream-300 max-w-2xl mx-auto space-y-4">
             <div className="w-16 h-16 rounded-full bg-cream-100 text-[#748C48] flex items-center justify-center mx-auto">
               <Star className="w-8 h-8 fill-amber-400/40 text-[#748C48]" />
