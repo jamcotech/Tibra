@@ -81,6 +81,14 @@ export const DEFAULT_AUTHENTIC_REVIEWS: CustomerReview[] = [
 const CACHE_KEY = 'tibra_reviews_cache_v1';
 const ADMIN_CACHE_KEY = 'tibra_admin_reviews_cache_v1';
 
+function getAdminAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem('tibra_admin_session_token') : null;
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {})
+  };
+}
+
 class ReviewService {
   private memoryPublicReviews: CustomerReview[] = DEFAULT_AUTHENTIC_REVIEWS;
   private memoryStats: ReviewStats = {
@@ -227,9 +235,8 @@ class ReviewService {
       }
 
       const res = await fetch(`/api/reviews?${query.toString()}`, {
-        headers: {
-          'x-admin-token': 'purefix_admin_2026'
-        }
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
       });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -286,10 +293,8 @@ class ReviewService {
     try {
       const res = await fetch('/api/reviews', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        credentials: 'include',
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           id,
           ...updates
@@ -315,9 +320,8 @@ class ReviewService {
     try {
       const res = await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: {
-          'x-admin-token': 'purefix_admin_2026'
-        }
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
       });
       const data = await res.json();
       if (data.success) {
@@ -339,10 +343,8 @@ class ReviewService {
     try {
       const res = await fetch('/api/reviews', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        credentials: 'include',
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           action,
           ids

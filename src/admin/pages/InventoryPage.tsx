@@ -1,10 +1,11 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Plus,
   Minus,
   X,
   Check,
-  RefreshCw
+  RefreshCw,
+  AlertTriangle
 } from 'lucide-react';
 import type { StoreInventory } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
@@ -24,6 +25,21 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
   const [adjustmentQty, setAdjustmentQty] = useState<number>(10);
   const [threshold, setThreshold] = useState<number>(10);
   const [isSaving, setIsSaving] = useState(false);
+  const [serverInventory, setServerInventory] = useState<Array<{ sku: string; productId: string; productName: string; stock: number; threshold: number; isReconciled: boolean }>>([]);
+  const [requiresReconciliation, setRequiresReconciliation] = useState(false);
+
+  const loadServerInventory = () => {
+    storeService.fetchServerInventory().then((res) => {
+      if (res.success) {
+        setServerInventory(res.inventory);
+        setRequiresReconciliation(res.requiresReconciliation);
+      }
+    }).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadServerInventory();
+  }, []);
 
   const openAdjustModal = (item: StoreInventory) => {
     setSelectedItem(item);
@@ -35,18 +51,18 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
     setSelectedItem(null);
   };
 
-  const handleApplyAdjustment = () => {
+  const handleApplyAdjustment = async () => {
     if (!selectedItem) return;
     setIsSaving(true);
 
     const newStock = Math.max(0, selectedItem.stock + adjustmentQty);
     storeService.updateInventoryStock(selectedItem.productId, newStock, threshold);
+    await storeService.reconcileServerInventory(selectedItem.sku, newStock, threshold);
+    loadServerInventory();
 
-    setTimeout(() => {
-      setIsSaving(false);
-      closeAdjustModal();
-      onRefresh();
-    }, 200);
+    setIsSaving(false);
+    closeAdjustModal();
+    onRefresh();
   };
 
   return (
@@ -70,6 +86,20 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({
           <span>Refresh Stock Levels</span>
         </button>
       </div>
+
+      {/* Reconciliation Alert Banner */}
+      {requiresReconciliation && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 flex items-start gap-3 text-xs shadow-xs">
+          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div>
+            <p className="font-bold">Physical Stock Reconciliation Required</p>
+            <p className="text-amber-800 mt-0.5 leading-relaxed">
+              One or more SKUs currently hold initial placeholder quantities ({serverInventory.filter(i => !i.isReconciled).map(i => `${i.sku}: ${i.stock}`).join(', ')}).
+              Orders are NOT blocked by unverified stock. Click <strong>Adjust Stock / Restock</strong> on each SKU to confirm your actual warehouse count and enable strict oversell protection.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Stock Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

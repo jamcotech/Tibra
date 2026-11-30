@@ -21,21 +21,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onSuccess, onBackToStore }
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
     setIsLoading(true);
 
-    setTimeout(() => {
-      const ok = storeService.login(email, password);
-      setIsLoading(false);
-      if (ok) {
-        onSuccess();
-      } else {
-        setError('Invalid email or password. Please verify your credentials.');
-      }
-    }, 400);
+    const res = await storeService.loginWithServer(email, password);
+    setIsLoading(false);
+    if (res.success) {
+      onSuccess();
+    } else {
+      setError(res.error || 'Invalid email or password. Please verify your credentials.');
+    }
   };
 
   const handleResetSubmit = (e: React.FormEvent) => {

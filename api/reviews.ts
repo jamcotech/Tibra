@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { neon } from '@neondatabase/serverless';
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
 
 export interface ReviewRecord {
   id: string;
@@ -300,7 +301,8 @@ export default async function handler(req: IncomingMessage & { query?: any; body
     }
 
     const queryParams = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`).searchParams;
-    const isAdmin = queryParams.get('admin') === 'true' || req.headers['x-admin-token'] === 'purefix_admin_2026';
+    const adminAuth = verifyAdminRequest(req);
+    const isAdmin = queryParams.get('admin') === 'true' && adminAuth.ok;
 
     // GET /api/reviews
     if (req.method === 'GET') {
@@ -531,6 +533,9 @@ export default async function handler(req: IncomingMessage & { query?: any; body
 
     // PATCH / PUT /api/reviews (Admin review moderation & edit)
     if (req.method === 'PATCH' || req.method === 'PUT') {
+      if (!adminAuth.ok) {
+        return res.status(adminAuth.status).json({ success: false, error: adminAuth.error });
+      }
       const body = (await parseRequestBody(req)) || {};
       const action = body.action || 'update_status';
       const reviewId = body.id || queryParams.get('id');
@@ -610,6 +615,9 @@ export default async function handler(req: IncomingMessage & { query?: any; body
 
     // DELETE /api/reviews
     if (req.method === 'DELETE') {
+      if (!adminAuth.ok) {
+        return res.status(adminAuth.status).json({ success: false, error: adminAuth.error });
+      }
       const reviewId = queryParams.get('id') || ((await parseRequestBody(req)) || {}).id;
       if (!reviewId) {
         return res.status(400).json({ success: false, error: 'Review ID is required' });

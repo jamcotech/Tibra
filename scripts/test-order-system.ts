@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createOrdersHandler } from '../api/orders.ts';
+import { signAdminSessionToken } from '../api/_lib/adminAuth.ts';
 
 /**
  * Isolated In-Memory SQL Adapter mimicking Neon PostgreSQL tagged template queries
@@ -8,10 +9,10 @@ import { createOrdersHandler } from '../api/orders.ts';
 class IsolatedTestSql {
   orders: any[] = [];
   counters: Map<number, number> = new Map();
-  inventory: Map<string, { sku: string; stock: number }> = new Map([
-    ['TN-PRO-030', { sku: 'TN-PRO-030', stock: 5000 }],
-    ['TN-PRO-060-DUO', { sku: 'TN-PRO-060-DUO', stock: 5000 }],
-    ['TN-PRO-090-TRI', { sku: 'TN-PRO-090-TRI', stock: 5000 }]
+  inventory: Map<string, { sku: string; product_id: string; product_name: string; stock: number; threshold: number; is_reconciled: boolean }> = new Map([
+    ['TN-PRO-030', { sku: 'TN-PRO-030', product_id: 'tibra-natural-joint-oil-30ml', product_name: 'TIBRA NATURALS Pain Relief Oil (30 ML)', stock: 1500, threshold: 25, is_reconciled: false }],
+    ['TN-PRO-060-DUO', { sku: 'TN-PRO-060-DUO', product_id: 'tibra-natural-joint-oil-bundle-2', product_name: 'TIBRA NATURALS Two-Bottle Combo', stock: 800, threshold: 15, is_reconciled: false }],
+    ['TN-PRO-090-TRI', { sku: 'TN-PRO-090-TRI', product_id: 'tibra-natural-joint-oil-family-pack', product_name: 'TIBRA NATURALS Complete Family Care (Pack of 3)', stock: 500, threshold: 10, is_reconciled: false }]
   ]);
   simulateFailure = false;
 
@@ -43,13 +44,30 @@ class IsolatedTestSql {
       return this.orders.filter(o => ids.has(o.id));
     }
 
-    // 4. Atomic stock decrement
-    if (sqlText.startsWith('UPDATE tibra_inventory SET stock = stock - ?')) {
-      const [qty, sku, minQty] = values;
+    // 4. Atomic stock check & reservation (respects is_reconciled)
+    if (sqlText.startsWith('UPDATE tibra_inventory SET stock = CASE WHEN is_reconciled')) {
+      const [qty, , sku] = values;
       const item = this.inventory.get(sku);
-      if (!item || item.stock < minQty) return [];
-      item.stock -= qty;
-      return [{ stock: item.stock }];
+      if (!item) return [];
+      if (item.is_reconciled && item.stock < qty) return [];
+      item.stock = item.is_reconciled ? item.stock - qty : Math.max(0, item.stock - qty);
+      return [{ stock: item.stock, is_reconciled: item.is_reconciled }];
+    }
+
+    // 4b. Admin Inventory Reconciliation
+    if (sqlText.startsWith('UPDATE tibra_inventory SET stock = ?, threshold = ?, is_reconciled = true')) {
+      const [stock, threshold, sku] = values;
+      const item = this.inventory.get(sku);
+      if (!item) return [];
+      item.stock = stock;
+      item.threshold = threshold;
+      item.is_reconciled = true;
+      return [item];
+    }
+
+    // 4c. Admin Inventory GET
+    if (sqlText.startsWith('SELECT sku, product_id, product_name, stock, threshold, is_reconciled')) {
+      return Array.from(this.inventory.values());
     }
 
     // 5. Stock rollback
@@ -257,15 +275,27 @@ async function runTests() {
   const db = new IsolatedTestSql();
   let whatsappShouldFail = false;
 
+  const TEST_SESSION_SECRET = 'isolated_test_admin_session_secret_2026_secure';
+  const adminToken = signAdminSessionToken('admin@tibranaturals.com', TEST_SESSION_SECRET).token;
+  const adminAuthHeaders = { Authorization: `Bearer ${adminToken}` };
+
   const handler = createOrdersHandler({
     getSql: async () => db.tag,
     disableRateLimit: true,
+    adminSessionSecret: TEST_SESSION_SECRET,
     sendWhatsApp: async (order) => {
       if (whatsappShouldFail) {
         return { dispatched: false, status: 'failed', confirmationStatus: 'message_failed', error: 'Mock Meta 503' };
       }
       return { dispatched: true, status: 'sent', confirmationStatus: 'pending_confirmation', messageId: `mock_wamid_${order.orderNumber}` };
     }
+  });
+
+  // Handler with missing secret (must return 503 on admin endpoints)
+  const unconfiguredHandler = createOrdersHandler({
+    getSql: async () => db.tag,
+    disableRateLimit: true,
+    adminSessionSecret: null
   });
 
   console.log('--- 1. FUNCTIONAL TESTS ---');
@@ -336,7 +366,7 @@ async function runTests() {
   const retryRes = await invokeHandler(handler, {
     method: 'POST',
     url: '/api/orders?action=retry_whatsapp',
-    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    headers: adminAuthHeaders,
     body: { action: 'retry_whatsapp', id: storedOrder.id }
   });
   assert.equal(retryRes.statusCode, 200);
@@ -362,7 +392,21 @@ async function runTests() {
   db.simulateFailure = false;
   console.log('✓ Temporary DB failure returns safe 500 error without crashing');
 
-  // Test E: Admin Security Check & Bulk Status Update
+  // Test E: Admin Security Check (503 if unconfigured, 401 on legacy/forged token, 200 on signed HMAC session)
+  const unconfiguredRes = await invokeHandler(unconfiguredHandler, {
+    method: 'PATCH',
+    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
+  });
+  assert.equal(unconfiguredRes.statusCode, 503, 'Missing ADMIN_SESSION_SECRET must return 503');
+
+  const legacyTokenRes = await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
+  });
+  assert.equal(legacyTokenRes.statusCode, 401, 'Legacy hardcoded token must be rejected with 401');
+
   const unauthBulk = await invokeHandler(handler, {
     method: 'PATCH',
     body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
@@ -371,7 +415,7 @@ async function runTests() {
 
   const authBulk = await invokeHandler(handler, {
     method: 'PATCH',
-    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    headers: adminAuthHeaders,
     body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved', adminUser: 'QA Admin' }
   });
   assert.equal(authBulk.statusCode, 200);
@@ -380,12 +424,57 @@ async function runTests() {
   // Repeat same bulk update -> must skip duplicate processing
   const repeatBulk = await invokeHandler(handler, {
     method: 'PATCH',
-    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    headers: adminAuthHeaders,
     body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
   });
   assert.equal(repeatBulk.body.updatedCount, 0);
   assert.equal(repeatBulk.body.skippedAlreadyInStatus.length, 1);
-  console.log('✓ Admin authorization & idempotent bulk status update passed');
+  console.log('✓ Admin HMAC session security (503 unconfigured / 401 unauthorized / 200 signed) & idempotent bulk update passed');
+
+  // Test E2: Unreconciled vs Reconciled Inventory Protection
+  // While unreconciled (is_reconciled=false), even 0 stock does NOT cause false order rejections
+  db.inventory.get('TN-PRO-030')!.stock = 0;
+  const unreconciledOrder = await invokeHandler(handler, {
+    method: 'POST',
+    body: {
+      customerName: 'Unreconciled Safe Buyer',
+      customerPhone: '03009998877',
+      shippingAddress: 'Gulshan, Karachi',
+      city: 'Karachi',
+      items: [{ productId: 'tibra-natural-joint-oil-30ml', quantity: 1 }],
+      idempotencyKey: 'idem-unreconciled-1'
+    }
+  });
+  assert.equal(unreconciledOrder.statusCode, 201, 'Unreconciled placeholder stock must never reject valid orders');
+
+  // Reconcile TN-PRO-030 to exact physical stock = 2, then test oversell rejection (qty 3 -> 409)
+  const reconcileRes = await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: adminAuthHeaders,
+    body: { action: 'reconcile_inventory', sku: 'TN-PRO-030', stock: 2, threshold: 5 }
+  });
+  assert.equal(reconcileRes.statusCode, 200);
+  assert.equal(reconcileRes.body.inventoryItem.isReconciled, true);
+
+  const oversellRes = await invokeHandler(handler, {
+    method: 'POST',
+    body: {
+      customerName: 'Oversell Test',
+      customerPhone: '03009998876',
+      shippingAddress: 'Gulshan, Karachi',
+      city: 'Karachi',
+      items: [{ productId: 'tibra-natural-joint-oil-30ml', quantity: 3 }],
+      idempotencyKey: 'idem-oversell-1'
+    }
+  });
+  assert.equal(oversellRes.statusCode, 409, 'Reconciled stock must enforce strict oversell protection');
+  // Restore sufficient reconciled stock for 10..100 concurrent load test
+  await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: adminAuthHeaders,
+    body: { action: 'reconcile_inventory', sku: 'TN-PRO-030', stock: 5000, threshold: 25 }
+  });
+  console.log('✓ Inventory reconciliation & oversell protection passed');
 
   console.log('\n--- 2. CONCURRENT LOAD TESTS (10, 25, 50, 100 SIMULTANEOUS CHECKOUTS) ---');
   for (const concurrency of [10, 25, 50, 100]) {
@@ -425,7 +514,7 @@ async function runTests() {
   const page1 = await invokeHandler(handler, {
     method: 'GET',
     url: '/api/orders?paginated=true&page=1&limit=50&days=30',
-    headers: { 'x-admin-token': 'purefix_admin_2026' }
+    headers: adminAuthHeaders
   });
   assert.equal(page1.statusCode, 200);
   assert.equal(page1.body.orders.length, 50);

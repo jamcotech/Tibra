@@ -17,6 +17,16 @@ import { TIBRA_PRODUCTS, INITIAL_ORDERS, INITIAL_INVENTORY } from './mockData';
 import { attributionService } from './attributionService';
 import { crmService } from './crmService';
 
+const ADMIN_SESSION_TOKEN_KEY = 'tibra_admin_session_token';
+
+function getAdminAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = typeof window !== 'undefined' ? sessionStorage.getItem(ADMIN_SESSION_TOKEN_KEY) : null;
+  return {
+    ...extra,
+    ...(token ? { Authorization: `Bearer ${token}` } : {})
+  };
+}
+
 const STORAGE_KEYS = {
   CART: 'tibra_cart_v1',
   ORDERS: 'tibra_orders_v1',
@@ -988,10 +998,8 @@ export const storeService = {
 
       const res = await fetch('/api/orders', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           id: orderId,
           paymentStatus: 'paid',
@@ -1208,7 +1216,8 @@ export const storeService = {
 
     try {
       const res = await fetch(`/api/orders?${query.toString()}`, {
-        headers: { 'x-admin-token': 'purefix_admin_2026' }
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
       });
       const data = await res.json();
       if (res.ok && data.success) {
@@ -1252,10 +1261,8 @@ export const storeService = {
     try {
       const res = await fetch('/api/orders', {
         method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           action: 'bulk_status',
           orderIds,
@@ -1284,10 +1291,8 @@ export const storeService = {
     try {
       const res = await fetch('/api/orders?action=retry_whatsapp', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ action: 'retry_whatsapp', id: orderId })
       });
       const data = await res.json();
@@ -1388,10 +1393,8 @@ export const storeService = {
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
       fetch('/api/orders', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           orderId: updatedOrder.id,
           orderNumber: updatedOrder.orderNumber,
@@ -1430,10 +1433,8 @@ export const storeService = {
     if (typeof window !== 'undefined' && typeof fetch === 'function') {
       fetch('/api/orders', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-token': 'purefix_admin_2026'
-        },
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({ id: orderId, ...updates })
       }).catch(err => {
         console.warn('[storeService] Failed syncing WhatsApp updates to /api/orders:', err);
@@ -1751,8 +1752,71 @@ export const storeService = {
     return false;
   },
 
+  async loginWithServer(email: string, pass: string): Promise<{ success: boolean; error?: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, password: pass })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.token) {
+        sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, data.token);
+        localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+        return { success: true };
+      }
+      return { success: false, error: data?.error || 'Invalid email or password.' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Could not reach authentication server.' };
+    }
+  },
+
+  async fetchServerInventory(): Promise<{ success: boolean; inventory: Array<{ sku: string; productId: string; productName: string; stock: number; threshold: number; isReconciled: boolean }>; requiresReconciliation: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/orders?action=inventory', {
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        return {
+          success: true,
+          inventory: data.inventory || [],
+          requiresReconciliation: Boolean(data.requiresReconciliation)
+        };
+      }
+      return { success: false, inventory: [], requiresReconciliation: false, error: data?.error };
+    } catch (err: any) {
+      return { success: false, inventory: [], requiresReconciliation: false, error: err?.message };
+    }
+  },
+
+  async reconcileServerInventory(sku: string, stock: number, threshold = 25): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/orders', {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ action: 'reconcile_inventory', sku, stock, threshold })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        return { success: true };
+      }
+      return { success: false, error: data?.error || 'Failed to reconcile inventory' };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error reconciling inventory' };
+    }
+  },
+
   logout(): void {
     localStorage.removeItem(STORAGE_KEYS.AUTH);
+    if (typeof window !== 'undefined') {
+      sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
+      fetch('/api/admin-auth', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+    }
   },
 
   getCurrentUser(): AdminUser {

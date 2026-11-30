@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { neon } from '@neondatabase/serverless';
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
 
 export interface OrderItem {
   productId: string;
@@ -290,9 +291,11 @@ async function getPgClient() {
           product_name VARCHAR(255) NOT NULL,
           stock INTEGER NOT NULL DEFAULT 0,
           threshold INTEGER NOT NULL DEFAULT 25,
+          is_reconciled BOOLEAN NOT NULL DEFAULT false,
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         );
       `;
+      await sql`ALTER TABLE tibra_inventory ADD COLUMN IF NOT EXISTS is_reconciled BOOLEAN NOT NULL DEFAULT false;`;
 
       // Performance & Lookup Indexes (idempotent)
       await sql`CREATE INDEX IF NOT EXISTS idx_tibra_orders_phone ON tibra_orders(customer_phone);`;
@@ -637,16 +640,6 @@ async function parseRequestBody(req: any): Promise<any> {
   });
 }
 
-function isAdminAuthorized(req: any): boolean {
-  const expectedToken = process.env.ADMIN_API_TOKEN || 'purefix_admin_2026';
-  const headerToken = req.headers?.['x-admin-token'];
-  const authHeader = req.headers?.['authorization'];
-  const bearer = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
-    ? authHeader.slice(7).trim()
-    : '';
-  return headerToken === expectedToken || bearer === expectedToken;
-}
-
 // Per-instance sliding window rate limiter for public order creation
 const checkoutRateMap = new Map<string, number[]>();
 
@@ -677,6 +670,7 @@ export interface OrdersHandlerDeps {
     sentAt?: string;
   }>;
   disableRateLimit?: boolean;
+  adminSessionSecret?: string | null;
 }
 
 export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
@@ -684,9 +678,10 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
   const sendWhatsApp = deps.sendWhatsApp || defaultAttemptWhatsAppNotification;
 
   return async function handler(req: any, res: any) {
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
     if (req.method === 'OPTIONS') {
       return res.status(200).end();
@@ -716,7 +711,29 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
       // 4) Legacy bounded list (up to 500 recent orders)
       // =========================================================================
       if (req.method === 'GET') {
-        const { id, orderNumber, includeTest, paginated, page, limit, days, status, search, dateFrom, dateTo, since } = query;
+        const { id, orderNumber, includeTest, paginated, page, limit, days, status, search, dateFrom, dateTo, since, action } = query;
+
+        // Admin Inventory & Reconciliation Status
+        if (action === 'inventory') {
+          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+          if (!auth.ok) {
+            return res.status(auth.status).json({ success: false, error: auth.error });
+          }
+          const invRows = await sql`SELECT sku, product_id, product_name, stock, threshold, is_reconciled, updated_at FROM tibra_inventory ORDER BY sku ASC;`;
+          return res.status(200).json({
+            success: true,
+            inventory: invRows.map((r: any) => ({
+              sku: r.sku,
+              productId: r.product_id,
+              productName: r.product_name,
+              stock: Number(r.stock),
+              threshold: Number(r.threshold),
+              isReconciled: Boolean(r.is_reconciled),
+              updatedAt: r.updated_at ? new Date(r.updated_at).toISOString() : undefined
+            })),
+            requiresReconciliation: invRows.some((r: any) => !r.is_reconciled)
+          });
+        }
 
         if (id && typeof id === 'string') {
           const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${id.trim()} LIMIT 1;`;
@@ -734,7 +751,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
           return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
         }
 
-        const showTest = includeTest === 'true' && isAdminAuthorized(req);
+        const showTest = includeTest === 'true' && verifyAdminRequest(req, deps.adminSessionSecret).ok;
 
         // Incremental polling endpoint (?since=ISO)
         if (since && typeof since === 'string') {
@@ -871,8 +888,9 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
 
         // Action: Retry failed/pending WhatsApp notification
         if (query.action === 'retry_whatsapp' || body.action === 'retry_whatsapp') {
-          if (!isAdminAuthorized(req)) {
-            return res.status(401).json({ success: false, error: 'Unauthorized admin action' });
+          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+          if (!auth.ok) {
+            return res.status(auth.status).json({ success: false, error: auth.error });
           }
           const targetId = body.id || body.orderId;
           if (!targetId) {
@@ -903,6 +921,58 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
             success: notif.dispatched,
             order: rowToOrder(updated[0]),
             error: notif.error
+          });
+        }
+
+        // Action: Durable Outbox Processor (claims queued/failed notifications safely without duplicates)
+        if (query.action === 'process_whatsapp_outbox' || body.action === 'process_whatsapp_outbox') {
+          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+          if (!auth.ok) {
+            return res.status(auth.status).json({ success: false, error: auth.error });
+          }
+          const candidates = await sql`
+            SELECT id FROM tibra_orders
+            WHERE whatsapp_consent = true
+              AND is_test_data = false
+              AND whatsapp_message_id IS NULL
+              AND whatsapp_delivery_status IN ('queued', 'failed')
+              AND COALESCE(whatsapp_retry_count, 0) < 3
+            ORDER BY created_at ASC
+            LIMIT 20;
+          `;
+          let sentCount = 0;
+          let failedCount = 0;
+          for (const c of candidates) {
+            const claimed = await sql`
+              UPDATE tibra_orders
+              SET whatsapp_delivery_status = 'sending', updated_at = NOW()
+              WHERE id = ${c.id}
+                AND whatsapp_delivery_status IN ('queued', 'failed')
+                AND whatsapp_message_id IS NULL
+              RETURNING *;
+            `;
+            if (!claimed || claimed.length === 0) continue;
+            const ord = rowToOrder(claimed[0]);
+            const notif = await sendWhatsApp(ord);
+            await sql`
+              UPDATE tibra_orders
+              SET whatsapp_delivery_status = ${notif.status},
+                  whatsapp_confirmation_status = ${notif.confirmationStatus},
+                  whatsapp_sent_at = ${notif.dispatched ? new Date().toISOString() : null},
+                  whatsapp_message_id = ${notif.messageId || null},
+                  whatsapp_last_error = ${notif.error || null},
+                  whatsapp_retry_count = COALESCE(whatsapp_retry_count, 0) + 1,
+                  updated_at = NOW()
+              WHERE id = ${ord.id};
+            `;
+            if (notif.dispatched) sentCount++;
+            else failedCount++;
+          }
+          return res.status(200).json({
+            success: true,
+            processed: sentCount + failedCount,
+            sentCount,
+            failedCount
           });
         }
 
@@ -993,16 +1063,17 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
         const serverTax = 0;
         const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShippingFee + serverTax);
 
-        // 3. Atomic stock check & reservation
+        // 3. Atomic stock check & reservation (strict rejection ONLY when inventory is reconciled)
         const reservedSkus: Array<{ sku: string; qty: number }> = [];
         try {
           for (const item of trustedItems) {
             if (!item.sku) continue;
             const decRes = await sql`
               UPDATE tibra_inventory
-              SET stock = stock - ${item.quantity}, updated_at = NOW()
-              WHERE sku = ${item.sku} AND stock >= ${item.quantity}
-              RETURNING stock;
+              SET stock = CASE WHEN is_reconciled THEN stock - ${item.quantity} ELSE GREATEST(0, stock - ${item.quantity}) END,
+                  updated_at = NOW()
+              WHERE sku = ${item.sku} AND (is_reconciled = false OR stock >= ${item.quantity})
+              RETURNING stock, is_reconciled;
             `;
             if (!decRes || decRes.length === 0) {
               // Roll back any prior reservations in this request
@@ -1151,14 +1222,48 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
       }
 
       // =========================================================================
-      // PUT / PATCH /api/orders (Admin Order Updates & Bulk Status Operations)
+      // PUT / PATCH /api/orders (Admin Order Updates, Bulk Status & Inventory Reconciliation)
       // =========================================================================
       if (req.method === 'PUT' || req.method === 'PATCH') {
-        if (!isAdminAuthorized(req)) {
-          return res.status(401).json({ success: false, error: 'Unauthorized admin operation' });
+        const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+        if (!auth.ok) {
+          return res.status(auth.status).json({ success: false, error: auth.error });
         }
 
         const body = (await parseRequestBody(req)) || {};
+
+        // Admin Inventory Reconciliation
+        if (body.action === 'reconcile_inventory') {
+          const sku = sanitizeText(body.sku, 64);
+          const stock = Number(body.stock);
+          const threshold = Number(body.threshold ?? 25);
+          if (!sku || !Number.isInteger(stock) || stock < 0) {
+            return res.status(400).json({ success: false, error: 'Valid SKU and non-negative integer stock quantity are required.' });
+          }
+          const updatedInv = await sql`
+            UPDATE tibra_inventory
+            SET stock = ${stock},
+                threshold = ${Number.isInteger(threshold) && threshold >= 0 ? threshold : 25},
+                is_reconciled = true,
+                updated_at = NOW()
+            WHERE sku = ${sku}
+            RETURNING *;
+          `;
+          if (!updatedInv || updatedInv.length === 0) {
+            return res.status(404).json({ success: false, error: `SKU ${sku} not found in inventory.` });
+          }
+          return res.status(200).json({
+            success: true,
+            inventoryItem: {
+              sku: updatedInv[0].sku,
+              productId: updatedInv[0].product_id,
+              productName: updatedInv[0].product_name,
+              stock: Number(updatedInv[0].stock),
+              threshold: Number(updatedInv[0].threshold),
+              isReconciled: Boolean(updatedInv[0].is_reconciled)
+            }
+          });
+        }
 
         // Bulk Status Update
         if (body.action === 'bulk_status') {
