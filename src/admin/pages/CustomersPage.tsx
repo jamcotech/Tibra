@@ -251,84 +251,84 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       </div>
 
       {/* 9 Summary Metric Cards */}
-      <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         {/* 1. Total Customers */}
-        <div className="bg-white border border-zinc-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-white border border-zinc-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <Users className="w-4 h-4 text-zinc-500 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Total Customers</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">Total Customers</div>
             <div className="text-lg font-bold text-zinc-900 leading-tight">{metrics.totalCustomers}</div>
           </div>
         </div>
 
         {/* 2. First-Time Customers */}
-        <div className="bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-amber-50/50 border border-amber-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <UserPlus className="w-4 h-4 text-amber-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 whitespace-nowrap">First-Time</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">First-Time</div>
             <div className="text-lg font-bold text-amber-900 leading-tight">{metrics.firstTimeCustomers}</div>
           </div>
         </div>
 
         {/* 3. Repeat Customers */}
-        <div className="bg-blue-50/50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-blue-50/50 border border-blue-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-800 whitespace-nowrap">Repeat Cust.</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-blue-800">Repeat Customers</div>
             <div className="text-lg font-bold text-blue-900 leading-tight">{metrics.repeatCustomers}</div>
           </div>
         </div>
 
         {/* 4. Customers with 3+ Delivered Orders */}
-        <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <Crown className="w-4 h-4 text-indigo-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 whitespace-nowrap">3+ Delivered</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-800">3+ Delivered</div>
             <div className="text-lg font-bold text-indigo-900 leading-tight">{metrics.customersWith3Plus}</div>
           </div>
         </div>
 
         {/* 5. VIP / High-Value Customers */}
-        <div className="bg-purple-50/50 border border-purple-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-purple-50/50 border border-purple-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-800 whitespace-nowrap">VIP / High-Val</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-purple-800">VIP / High-Value</div>
             <div className="text-lg font-bold text-purple-900 leading-tight">{metrics.vipOrHighValue}</div>
           </div>
         </div>
 
         {/* 6. Customers Eligible for Reminder */}
-        <div className="bg-cyan-50/50 border border-cyan-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-cyan-50/50 border border-cyan-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <Clock className="w-4 h-4 text-cyan-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-cyan-800 whitespace-nowrap">Eligible Rem.</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-cyan-800">Eligible Reminders</div>
             <div className="text-lg font-bold text-cyan-900 leading-tight">{metrics.eligibleRemindersCount}</div>
           </div>
         </div>
 
         {/* 7. Reminder Messages Sent */}
-        <div className="bg-teal-50/50 border border-teal-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-teal-50/50 border border-teal-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <BellRing className="w-4 h-4 text-teal-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-800 whitespace-nowrap">Reminders Sent</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-teal-800">Reminders Sent</div>
             <div className="text-lg font-bold text-teal-900 leading-tight">{metrics.sentCount}</div>
           </div>
         </div>
 
         {/* 8. Successful Repeat Purchases */}
-        <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <RotateCcw className="w-4 h-4 text-emerald-600 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800 whitespace-nowrap">Repeat Orders</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">Repeat Orders</div>
             <div className="text-lg font-bold text-emerald-900 leading-tight">{metrics.successfulRepeatPurchases}</div>
           </div>
         </div>
 
         {/* 9. Total Delivered Revenue */}
-        <div className="bg-[#748C48]/10 border border-[#748C48]/30 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+        <div className="bg-[#748C48]/10 border border-[#748C48]/30 rounded-xl px-3.5 py-2.5 flex items-center gap-3 shadow-2xs">
           <Banknote className="w-4 h-4 text-[#748C48] shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#252E15] whitespace-nowrap">Delivered LTV</div>
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#252E15]">Delivered LTV</div>
             <div className="text-base font-bold text-[#252E15] leading-tight">
               Rs. {(metrics.totalDeliveredRevenue / 1000).toFixed(1)}k
             </div>
