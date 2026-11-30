@@ -18,10 +18,12 @@ const BenefitsTargetSection = lazy(() => import('./components/BenefitsTargetSect
 const PackagingShowcaseSection = lazy(() => import('./components/PackagingShowcaseSection').then(m => ({ default: m.PackagingShowcaseSection })));
 const RitualUsageSection = lazy(() => import('./components/RitualUsageSection').then(m => ({ default: m.RitualUsageSection })));
 const BrandStorySection = lazy(() => import('./components/BrandStorySection').then(m => ({ default: m.BrandStorySection })));
+const CustomerReviewsSection = lazy(() => import('./components/CustomerReviewsSection').then(m => ({ default: m.CustomerReviewsSection })));
 const LatestBlogSection = lazy(() => import('./components/LatestBlogSection').then(m => ({ default: m.LatestBlogSection })));
 const FAQSection = lazy(() => import('./components/FAQSection').then(m => ({ default: m.FAQSection })));
 const FinalCtaSection = lazy(() => import('./components/FinalCtaSection').then(m => ({ default: m.FinalCtaSection })));
 const OrderInquiryModal = lazy(() => import('./components/OrderInquiryModal').then(m => ({ default: m.OrderInquiryModal })));
+const WriteReviewModal = lazy(() => import('./components/WriteReviewModal').then(m => ({ default: m.WriteReviewModal })));
 
 // Lazy-loaded routes to minimize initial JavaScript bundle execution and optimize LCP/FID/TBT
 const SpreeAdminApp = lazy(() => import('./admin/SpreeAdminApp').then(m => ({ default: m.SpreeAdminApp })));
@@ -45,6 +47,7 @@ const PolicyPage = lazy(() => import('./components/pages/PolicyPage').then(m => 
 
 function ShopAppContent() {
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [isWriteReviewModalOpen, setIsWriteReviewModalOpen] = useState(false);
   const { currentView, activeBlogSlug, navigate, isAdminOpen, setIsAdminOpen, quickBuyNow, products } = useShop();
 
   const handleOpenOrderModal = () => {
@@ -114,7 +117,10 @@ function ShopAppContent() {
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#252E15] flex flex-col selection:bg-[#748C48] selection:text-white">
       {/* Navigation */}
-      <Navbar onOpenOrderModal={handleOpenOrderModal} />
+      <Navbar
+        onOpenOrderModal={handleOpenOrderModal}
+        onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)}
+      />
 
       {/* Main Content Router */}
       <main className="flex-1">
@@ -152,7 +158,10 @@ function ShopAppContent() {
               {/* Section 8: TIBRA NATURALS Brand Heritage */}
               <BrandStorySection />
 
-              {/* Section 9: Latest from Our Blog Preview */}
+              {/* Section 9: Real Customer Reviews & Feedback Slider (Marquee Left-to-Right) */}
+              <CustomerReviewsSection onOpenWriteReviewModal={() => setIsWriteReviewModalOpen(true)} />
+
+              {/* Section 10: Latest from Our Blog Preview */}
               <LatestBlogSection />
 
               {/* Section 10: Frequently Asked Questions */}
@@ -213,6 +222,12 @@ function ShopAppContent() {
           <OrderInquiryModal
             isOpen={isOrderModalOpen}
             onClose={() => setIsOrderModalOpen(false)}
+          />
+        )}
+        {isWriteReviewModalOpen && (
+          <WriteReviewModal
+            isOpen={isWriteReviewModalOpen}
+            onClose={() => setIsWriteReviewModalOpen(false)}
           />
         )}
       </Suspense>

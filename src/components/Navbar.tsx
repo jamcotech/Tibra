@@ -5,15 +5,17 @@ import {
   ArrowRight,
   ShoppingCart,
   ShoppingBag,
-  Search
+  Search,
+  Edit3
 } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 
 interface NavbarProps {
   onOpenOrderModal: () => void;
+  onOpenWriteReviewModal?: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
+export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal, onOpenWriteReviewModal }) => {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -41,6 +43,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
     { label: 'Home', href: '/', id: 'home' },
     { label: 'Products', href: '/products/', id: 'products' },
     { label: 'Track Order', href: '/track-order/', id: 'track-order' },
+    { label: 'Reviews', href: '#reviews', id: 'reviews' },
     { label: 'Formula', href: '#ingredients', id: 'ingredients' },
     { label: 'Targets', href: '#targets', id: 'targets' },
     { label: 'How to Use', href: '#ritual', id: 'ritual' },
@@ -52,7 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 25);
 
-      const sectionIds = ['hero', 'ingredients', 'targets', 'ritual', 'packaging', 'faq'];
+      const sectionIds = ['hero', 'ingredients', 'targets', 'ritual', 'packaging', 'reviews', 'faq'];
       const scrollPosition = window.scrollY + 220;
 
       for (let i = sectionIds.length - 1; i >= 0; i--) {
@@ -228,6 +231,17 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
           {/* Action Controls: Search, Cart, Account & Buy Now CTA */}
           <div className="hidden md:flex items-center gap-2 shrink-0">
             
+            {/* Write a Review Button on Desktop */}
+            <button
+              type="button"
+              onClick={onOpenWriteReviewModal}
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-white/95 hover:text-white bg-white/15 hover:bg-white/25 border border-white/25 transition-all cursor-pointer shrink-0 shadow-2xs"
+              title="Write an honest customer review"
+            >
+              <Edit3 className="w-3 h-3 text-[#F5E6A3]" />
+              <span>Write a Review</span>
+            </button>
+
             {/* Search Trigger Button */}
             <button
               onClick={() => setIsSearchOpen(!isSearchOpen)}
@@ -414,8 +428,20 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
               })}
             </nav>
 
-            {/* Action Button: Confirm Order */}
-            <div className="pt-2 border-t border-white/20">
+            {/* Action Buttons */}
+            <div className="pt-2 border-t border-white/20 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenWriteReviewModal?.();
+                }}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-semibold uppercase tracking-wider bg-white/15 text-white hover:bg-white/25 border border-white/25 transition cursor-pointer"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[#F5E6A3]" />
+                <span>Write a Review</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => {

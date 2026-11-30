@@ -19,6 +19,8 @@ function apiDevMiddleware(): Plugin {
             entryPath = '/api/track.ts';
           } else if (pathname === '/api/orders' || pathname === '/api/orders/') {
             entryPath = '/api/orders.ts';
+          } else if (pathname === '/api/reviews' || pathname === '/api/reviews/') {
+            entryPath = '/api/reviews.ts';
           } else if (pathname === '/api/shipments' || pathname === '/api/shipments/') {
             entryPath = '/api/shipments.ts';
           } else if (pathname === '/api/couriers' || pathname === '/api/couriers/') {

@@ -8,9 +8,11 @@ import { ProductsPage } from './pages/ProductsPage';
 import { InventoryPage } from './pages/InventoryPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { RemindersPage } from './pages/RemindersPage';
+import { ReviewsPage } from './pages/ReviewsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { storeService } from '../services/storeService';
+import { reviewService } from '../services/reviewService';
 import type { Order, Product, StoreInventory, CustomerRecord, SalesAnalytics } from '../types/ecommerce';
 
 interface SpreeAdminAppProps {
@@ -37,6 +39,7 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
     dispatchedCount: 0,
     deliveredCount: 0
   });
+  const [pendingReviewsCount, setPendingReviewsCount] = useState<number>(0);
 
   const refreshAll = () => {
     setOrders(storeService.getOrders());
@@ -44,6 +47,13 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
     setInventory(storeService.getInventory());
     setCustomers(storeService.getCustomers());
     setAnalytics(storeService.getAnalytics());
+
+    // Sync reviews stats for pending badge
+    reviewService.fetchAdminReviews().then(res => {
+      if (res.success && res.stats) {
+        setPendingReviewsCount(res.stats.pendingCount);
+      }
+    }).catch(() => {});
   };
 
   useEffect(() => {
@@ -111,6 +121,7 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
       onBackToStore={onBackToStore}
       pendingOrdersCount={analytics.pendingCount}
       lowStockCount={lowStockCount}
+      pendingReviewsCount={pendingReviewsCount}
       currentUser={currentUser}
     >
       {currentTab === 'overview' && (
@@ -167,6 +178,10 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
           orders={orders}
           customers={customers}
         />
+      )}
+
+      {currentTab === 'reviews' && (
+        <ReviewsPage onRefresh={refreshAll} />
       )}
 
       {currentTab === 'reports' && (

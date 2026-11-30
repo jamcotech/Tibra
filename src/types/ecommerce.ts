@@ -485,3 +485,50 @@ export interface SalesAnalytics {
   cancelledCount?: number;
   returnedCount?: number;
 }
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface CustomerReview {
+  id: string;
+  customerName: string;
+  email?: string; // Private, omitted in public endpoints
+  productId?: string;
+  productName?: string;
+  rating: number; // 1 to 5
+  reviewTitle: string;
+  reviewDescription: string;
+  imageUrl?: string;
+  status: ReviewStatus;
+  isVerified?: boolean;
+  adminNotes?: string;
+  createdAt: string;
+  updatedAt: string;
+  approvedAt?: string;
+}
+
+export interface ReviewSubmission {
+  customerName: string;
+  email: string;
+  productId?: string;
+  productName?: string;
+  rating: number;
+  reviewTitle: string;
+  reviewDescription: string;
+  imageUrl?: string;
+  honeypot?: string;
+}
+
+export interface ReviewStats {
+  averageRating: number;
+  totalReviews: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  ratingDistribution: {
+    1: number;
+    2: number;
+    3: number;
+    4: number;
+    5: number;
+  };
+}

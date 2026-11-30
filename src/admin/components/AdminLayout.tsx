@@ -16,11 +16,12 @@ import {
   BellRing,
   CheckCircle2,
   Store,
-  Truck
+  Truck,
+  Star
 } from 'lucide-react';
 import type { AdminUser } from '../../types/ecommerce';
 
-export type AdminTab = 'overview' | 'orders' | 'tracking' | 'products' | 'inventory' | 'customers' | 'reminders' | 'reports' | 'settings';
+export type AdminTab = 'overview' | 'orders' | 'tracking' | 'products' | 'inventory' | 'customers' | 'reminders' | 'reviews' | 'reports' | 'settings';
 
 interface AdminLayoutProps {
   currentTab: AdminTab;
@@ -29,6 +30,7 @@ interface AdminLayoutProps {
   onBackToStore: () => void;
   pendingOrdersCount: number;
   lowStockCount: number;
+  pendingReviewsCount?: number;
   currentUser: AdminUser;
   children: React.ReactNode;
 }
@@ -40,6 +42,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   onBackToStore,
   pendingOrdersCount,
   lowStockCount,
+  pendingReviewsCount = 0,
   currentUser,
   children
 }) => {
@@ -53,6 +56,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'products', label: 'Products & Pricing', icon: Package },
     { id: 'inventory', label: 'Inventory & Stock', icon: Boxes, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeVariant: 'amber' },
     { id: 'customers', label: 'Customers & CRM', icon: Users },
+    { id: 'reviews', label: 'Customer Reviews', icon: Star, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeVariant: 'amber' },
     { id: 'reminders', label: 'Retention & Reminders', icon: BellRing },
     { id: 'reports', label: 'Analytics & Reports', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },
