@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState, useMemo } from 'react';
 import {
   DollarSign,
   ShoppingCart,
@@ -18,11 +18,15 @@ import {
   Megaphone,
   Compass,
   MessageSquare,
-  HelpCircle
+  HelpCircle,
+  Calendar,
+  X
 } from 'lucide-react';
 import type { Order, StoreInventory, SalesAnalytics } from '../../types/ecommerce';
 import type { AdminTab } from '../components/AdminLayout';
 import { ScreenHorizontalScrollbar } from '../components/ScreenHorizontalScrollbar';
+
+type DateFilterType = 'all' | 'today' | 'yesterday' | '7days' | 'month' | 'custom';
 
 interface OverviewPageProps {
   analytics: SalesAnalytics;
@@ -40,10 +44,87 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   onOpenOrderModal,
 }) => {
   const recentOrdersRef = useRef<HTMLDivElement>(null);
-  const recentOrders = orders.slice(0, 5);
+
+  // Date filter state
+  const [dateFilter, setDateFilter] = useState<DateFilterType>('all');
+  const [customFromDate, setCustomFromDate] = useState<string>('');
+  const [customToDate, setCustomToDate] = useState<string>('');
+
+  // Filter orders by date
+  const filteredOrders = useMemo(() => {
+    if (dateFilter === 'all') return orders;
+
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const yesterdayStart = new Date(todayStart);
+    yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+
+    return orders.filter((o) => {
+      const orderDate = new Date(o.date);
+      if (dateFilter === 'today') {
+        return orderDate >= todayStart;
+      } else if (dateFilter === 'yesterday') {
+        return orderDate >= yesterdayStart && orderDate < todayStart;
+      } else if (dateFilter === '7days') {
+        const weekAgo = new Date(todayStart);
+        weekAgo.setDate(weekAgo.getDate() - 7);
+        return orderDate >= weekAgo;
+      } else if (dateFilter === 'month') {
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        return orderDate >= monthStart;
+      } else if (dateFilter === 'custom') {
+        if (customFromDate) {
+          const from = new Date(`${customFromDate}T00:00:00`);
+          if (orderDate < from) return false;
+        }
+        if (customToDate) {
+          const to = new Date(`${customToDate}T23:59:59`);
+          if (orderDate > to) return false;
+        }
+        return true;
+      }
+      return true;
+    });
+  }, [orders, dateFilter, customFromDate, customToDate]);
+
+  // Compute analytics from filtered orders
+  const filteredAnalytics = useMemo(() => {
+    if (dateFilter === 'all') return analytics;
+
+    const activeOrders = filteredOrders.filter(
+      (o) => o.status !== 'cancelled' && o.status !== 'returned' && o.status !== 'returned_to_sender'
+    );
+
+    const totalRevenue = activeOrders.reduce((sum, o) => sum + o.total, 0);
+    const totalOrders = filteredOrders.length;
+    const totalUnitsSold = activeOrders.reduce(
+      (sum, o) => sum + o.items.reduce((s, it) => s + it.quantity, 0), 0
+    );
+    const averageOrderValue = totalOrders > 0 ? Math.round(totalRevenue / totalOrders) : 0;
+    const pendingCount = filteredOrders.filter(
+      (o) => o.status === 'pending' || o.status === 'order_placed'
+    ).length;
+    const dispatchedCount = filteredOrders.filter(
+      (o) => o.status === 'dispatched' || o.status === 'in_transit' || o.status === 'out_for_delivery'
+    ).length;
+    const deliveredCount = filteredOrders.filter((o) => o.status === 'delivered').length;
+
+    return {
+      totalRevenue,
+      totalOrders,
+      totalUnitsSold,
+      averageOrderValue,
+      conversionRate: analytics.conversionRate,
+      pendingCount,
+      dispatchedCount,
+      deliveredCount
+    } as SalesAnalytics;
+  }, [dateFilter, filteredOrders, analytics]);
+
+  const recentOrders = filteredOrders.slice(0, 5);
   const lowStockItems = inventory.filter((item) => item.stock <= item.threshold);
 
-  const sourceStats = orders.reduce(
+  const sourceStats = filteredOrders.reduce(
     (acc, o) => {
       const group = o.marketingAttribution?.sourceGroup || (o.selfReportedSource ? o.selfReportedSource : 'Direct');
       const isPaid = Boolean(o.marketingAttribution?.isPaid);
@@ -90,28 +171,28 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const kpis = [
     {
       label: 'Gross Sales',
-      value: `Rs. ${analytics.totalRevenue.toLocaleString()}`,
-      change: '+18.4%',
+      value: `Rs. ${filteredAnalytics.totalRevenue.toLocaleString()}`,
+      change: dateFilter === 'all' ? '+18.4%' : `${filteredOrders.length} orders`,
       isPositive: true,
-      subtext: 'vs last 30 days',
+      subtext: dateFilter === 'all' ? 'vs last 30 days' : 'in selected period',
       icon: DollarSign,
       color: 'text-emerald-400',
       bgColor: 'bg-emerald-500/10 border-emerald-500/20',
     },
     {
       label: 'Total Orders',
-      value: analytics.totalOrders.toString(),
-      change: '+12.5%',
+      value: filteredAnalytics.totalOrders.toString(),
+      change: dateFilter === 'all' ? '+12.5%' : '',
       isPositive: true,
-      subtext: 'across all channels',
+      subtext: dateFilter === 'all' ? 'across all channels' : 'in selected period',
       icon: ShoppingCart,
       color: 'text-blue-400',
       bgColor: 'bg-blue-500/10 border-blue-500/20',
     },
     {
       label: 'Average Order Value',
-      value: `Rs. ${analytics.averageOrderValue.toLocaleString()}`,
-      change: '+4.2%',
+      value: `Rs. ${filteredAnalytics.averageOrderValue.toLocaleString()}`,
+      change: dateFilter === 'all' ? '+4.2%' : '',
       isPositive: true,
       subtext: 'per confirmed order',
       icon: TrendingUp,
@@ -120,8 +201,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     },
     {
       label: 'Units Sold',
-      value: analytics.totalUnitsSold.toString(),
-      change: '+22.0%',
+      value: filteredAnalytics.totalUnitsSold.toString(),
+      change: dateFilter === 'all' ? '+22.0%' : '',
       isPositive: true,
       subtext: 'bottles delivered',
       icon: PackageCheck,
@@ -130,8 +211,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     },
     {
       label: 'Conversion Rate',
-      value: `${analytics.conversionRate}%`,
-      change: '+0.6%',
+      value: `${filteredAnalytics.conversionRate}%`,
+      change: dateFilter === 'all' ? '+0.6%' : '',
       isPositive: true,
       subtext: 'storefront visitors',
       icon: Percent,
@@ -148,7 +229,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     { day: 'Thu', height: 80, amount: 'Rs. 9,450' },
     { day: 'Fri', height: 95, amount: 'Rs. 11,200' },
     { day: 'Sat', height: 70, amount: 'Rs. 8,300' },
-    { day: 'Sun (Today)', height: 85, amount: `Rs. ${analytics.totalRevenue.toLocaleString()}` },
+    { day: 'Sun (Today)', height: 85, amount: `Rs. ${filteredAnalytics.totalRevenue.toLocaleString()}` },
   ];
 
   return (
@@ -173,6 +254,65 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <span>Manage Products & Prices</span>
           </button>
         </div>
+      </div>
+
+      {/* Date Range Filter Bar */}
+      <div className="bg-white border border-zinc-200 rounded-2xl px-4 py-3 shadow-2xs flex flex-wrap items-center gap-2">
+        <Calendar className="w-4 h-4 text-[#748C48] shrink-0" />
+        <span className="text-xs font-semibold text-zinc-500 mr-1">Period:</span>
+        {([
+          { key: 'all' as DateFilterType, label: 'All Dates' },
+          { key: 'today' as DateFilterType, label: 'Today' },
+          { key: 'yesterday' as DateFilterType, label: 'Yesterday' },
+          { key: '7days' as DateFilterType, label: 'This Week' },
+          { key: 'month' as DateFilterType, label: 'This Month' },
+          { key: 'custom' as DateFilterType, label: 'Custom' },
+        ]).map((f) => (
+          <button
+            key={f.key}
+            onClick={() => setDateFilter(f.key)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+              dateFilter === f.key
+                ? 'bg-[#748C48] text-white shadow-sm'
+                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200 border border-zinc-200'
+            }`}
+          >
+            {f.label}
+          </button>
+        ))}
+
+        {dateFilter === 'custom' && (
+          <div className="flex items-center gap-2 ml-2">
+            <input
+              type="date"
+              value={customFromDate}
+              onChange={(e) => setCustomFromDate(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg text-xs border border-zinc-300 bg-white text-zinc-700 focus:border-[#748C48] focus:ring-1 focus:ring-[#748C48]/30 outline-none"
+            />
+            <span className="text-xs text-zinc-400">to</span>
+            <input
+              type="date"
+              value={customToDate}
+              onChange={(e) => setCustomToDate(e.target.value)}
+              className="px-2.5 py-1.5 rounded-lg text-xs border border-zinc-300 bg-white text-zinc-700 focus:border-[#748C48] focus:ring-1 focus:ring-[#748C48]/30 outline-none"
+            />
+            {(customFromDate || customToDate) && (
+              <button
+                onClick={() => { setCustomFromDate(''); setCustomToDate(''); }}
+                className="p-1 rounded-md hover:bg-zinc-100 text-zinc-400 hover:text-zinc-600 cursor-pointer"
+                title="Clear custom dates"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {dateFilter !== 'all' && (
+          <span className="ml-auto text-[11px] font-medium text-[#748C48] bg-[#748C48]/10 border border-[#748C48]/25 px-2.5 py-1 rounded-lg">
+            Showing {filteredOrders.length} of {orders.length} orders
+          </span>
+        )}
       </div>
 
       {/* KPI Cards Grid */}
@@ -214,7 +354,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </div>
           <div>
             <div className="text-xs font-medium text-zinc-500">Pending Orders</div>
-            <div className="text-lg font-bold text-zinc-900 mt-0.5">{analytics.pendingCount} to process</div>
+            <div className="text-lg font-bold text-zinc-900 mt-0.5">{filteredAnalytics.pendingCount} to process</div>
           </div>
         </div>
 
@@ -227,7 +367,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </div>
           <div>
             <div className="text-xs font-medium text-zinc-500">In Transit Courier</div>
-            <div className="text-lg font-bold text-zinc-900 mt-0.5">{analytics.dispatchedCount} dispatched</div>
+            <div className="text-lg font-bold text-zinc-900 mt-0.5">{filteredAnalytics.dispatchedCount} dispatched</div>
           </div>
         </div>
 
@@ -240,7 +380,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </div>
           <div>
             <div className="text-xs font-medium text-zinc-500">Delivered & Paid</div>
-            <div className="text-lg font-bold text-zinc-900 mt-0.5">{analytics.deliveredCount} completed</div>
+            <div className="text-lg font-bold text-zinc-900 mt-0.5">{filteredAnalytics.deliveredCount} completed</div>
           </div>
         </div>
 
@@ -492,7 +632,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             onClick={() => onNavigateTab('orders')}
             className="text-xs font-semibold text-[#748C48] hover:text-[#5F7339] flex items-center gap-1 cursor-pointer"
           >
-            <span>View All ({orders.length})</span>
+            <span>View All ({filteredOrders.length})</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

@@ -251,87 +251,87 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({
       </div>
 
       {/* 9 Summary Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-3 lg:grid-cols-9 gap-2.5">
         {/* 1. Total Customers */}
-        <div className="bg-white border border-zinc-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 flex items-center gap-1 leading-tight truncate">
-            <Users className="w-3 h-3 text-zinc-600 shrink-0" />
-            <span className="truncate">Total Cust.</span>
+        <div className="bg-white border border-zinc-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <Users className="w-4 h-4 text-zinc-500 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 whitespace-nowrap">Total Customers</div>
+            <div className="text-lg font-bold text-zinc-900 leading-tight">{metrics.totalCustomers}</div>
           </div>
-          <div className="text-lg font-bold text-zinc-900">{metrics.totalCustomers}</div>
         </div>
 
         {/* 2. First-Time Customers */}
-        <div className="bg-amber-50/50 border border-amber-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 flex items-center gap-1 leading-tight truncate">
-            <UserPlus className="w-3 h-3 text-amber-600 shrink-0" />
-            <span className="truncate">First-Time</span>
+        <div className="bg-amber-50/50 border border-amber-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <UserPlus className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800 whitespace-nowrap">First-Time</div>
+            <div className="text-lg font-bold text-amber-900 leading-tight">{metrics.firstTimeCustomers}</div>
           </div>
-          <div className="text-lg font-bold text-amber-900">{metrics.firstTimeCustomers}</div>
         </div>
 
         {/* 3. Repeat Customers */}
-        <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-800 flex items-center gap-1 leading-tight truncate">
-            <UserCheck className="w-3 h-3 text-blue-600 shrink-0" />
-            <span className="truncate">Repeat Cust.</span>
+        <div className="bg-blue-50/50 border border-blue-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-blue-800 whitespace-nowrap">Repeat Cust.</div>
+            <div className="text-lg font-bold text-blue-900 leading-tight">{metrics.repeatCustomers}</div>
           </div>
-          <div className="text-lg font-bold text-blue-900">{metrics.repeatCustomers}</div>
         </div>
 
         {/* 4. Customers with 3+ Delivered Orders */}
-        <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 flex items-center gap-1 leading-tight truncate">
-            <Crown className="w-3 h-3 text-indigo-600 shrink-0" />
-            <span className="truncate">3+ Delivered</span>
+        <div className="bg-indigo-50/50 border border-indigo-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <Crown className="w-4 h-4 text-indigo-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-indigo-800 whitespace-nowrap">3+ Delivered</div>
+            <div className="text-lg font-bold text-indigo-900 leading-tight">{metrics.customersWith3Plus}</div>
           </div>
-          <div className="text-lg font-bold text-indigo-900">{metrics.customersWith3Plus}</div>
         </div>
 
         {/* 5. VIP / High-Value Customers */}
-        <div className="bg-purple-50/50 border border-purple-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-800 flex items-center gap-1 leading-tight truncate">
-            <Sparkles className="w-3 h-3 text-purple-600 shrink-0" />
-            <span className="truncate">VIP / High-Val</span>
+        <div className="bg-purple-50/50 border border-purple-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <Sparkles className="w-4 h-4 text-purple-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-purple-800 whitespace-nowrap">VIP / High-Val</div>
+            <div className="text-lg font-bold text-purple-900 leading-tight">{metrics.vipOrHighValue}</div>
           </div>
-          <div className="text-lg font-bold text-purple-900">{metrics.vipOrHighValue}</div>
         </div>
 
         {/* 6. Customers Eligible for Reminder */}
-        <div className="bg-cyan-50/50 border border-cyan-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-cyan-800 flex items-center gap-1 leading-tight truncate">
-            <Clock className="w-3 h-3 text-cyan-600 shrink-0" />
-            <span className="truncate">Eligible Rem.</span>
+        <div className="bg-cyan-50/50 border border-cyan-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <Clock className="w-4 h-4 text-cyan-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-cyan-800 whitespace-nowrap">Eligible Rem.</div>
+            <div className="text-lg font-bold text-cyan-900 leading-tight">{metrics.eligibleRemindersCount}</div>
           </div>
-          <div className="text-lg font-bold text-cyan-900">{metrics.eligibleRemindersCount}</div>
         </div>
 
         {/* 7. Reminder Messages Sent */}
-        <div className="bg-teal-50/50 border border-teal-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-800 flex items-center gap-1 leading-tight truncate">
-            <BellRing className="w-3 h-3 text-teal-600 shrink-0" />
-            <span className="truncate">Reminders Sent</span>
+        <div className="bg-teal-50/50 border border-teal-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <BellRing className="w-4 h-4 text-teal-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-teal-800 whitespace-nowrap">Reminders Sent</div>
+            <div className="text-lg font-bold text-teal-900 leading-tight">{metrics.sentCount}</div>
           </div>
-          <div className="text-lg font-bold text-teal-900">{metrics.sentCount}</div>
         </div>
 
         {/* 8. Successful Repeat Purchases */}
-        <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800 flex items-center gap-1 leading-tight truncate">
-            <RotateCcw className="w-3 h-3 text-emerald-600 shrink-0" />
-            <span className="truncate">Repeat Orders</span>
+        <div className="bg-emerald-50/50 border border-emerald-200 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <RotateCcw className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-emerald-800 whitespace-nowrap">Repeat Orders</div>
+            <div className="text-lg font-bold text-emerald-900 leading-tight">{metrics.successfulRepeatPurchases}</div>
           </div>
-          <div className="text-lg font-bold text-emerald-900">{metrics.successfulRepeatPurchases}</div>
         </div>
 
         {/* 9. Total Delivered Revenue */}
-        <div className="bg-[#748C48]/10 border border-[#748C48]/30 rounded-xl p-2.5 flex flex-col justify-between shadow-2xs min-h-[64px]">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-[#252E15] flex items-center gap-1 leading-tight truncate">
-            <Banknote className="w-3 h-3 text-[#748C48] shrink-0" />
-            <span className="truncate">Delivered LTV</span>
-          </div>
-          <div className="text-base font-bold text-[#252E15] truncate">
-            Rs. {(metrics.totalDeliveredRevenue / 1000).toFixed(1)}k
+        <div className="bg-[#748C48]/10 border border-[#748C48]/30 rounded-xl px-3 py-2 flex items-center gap-2.5 shadow-2xs">
+          <Banknote className="w-4 h-4 text-[#748C48] shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#252E15] whitespace-nowrap">Delivered LTV</div>
+            <div className="text-base font-bold text-[#252E15] leading-tight">
+              Rs. {(metrics.totalDeliveredRevenue / 1000).toFixed(1)}k
+            </div>
           </div>
         </div>
       </div>

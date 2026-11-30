@@ -126,9 +126,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <span>TIBRA NATURALS Official (PKR)</span>
                     <CheckCircle2 className="w-3.5 h-3.5 text-[#C5E18A]" />
                   </div>
-                  <div className="px-3 py-2 text-xs text-zinc-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
-                    Export / Direct Sales
-                  </div>
                 </div>
               )}
             </div>

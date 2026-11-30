@@ -22,8 +22,21 @@ interface SpreeAdminAppProps {
 
 export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) => {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => storeService.isAuthenticated());
-  const [currentTab, setCurrentTab] = useState<AdminTab>('overview');
+  const [currentTab, setCurrentTab] = useState<AdminTab>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = sessionStorage.getItem('tibra_admin_active_tab');
+      if (saved && ['overview','orders','tracking','products','inventory','customers','reviews','blogs','reminders','reports','settings'].includes(saved)) {
+        return saved as AdminTab;
+      }
+    }
+    return 'overview';
+  });
   const [selectedOrderForModal, setSelectedOrderForModal] = useState<Order | null>(null);
+
+  // Persist the active tab so page refresh stays on the same screen
+  useEffect(() => {
+    sessionStorage.setItem('tibra_admin_active_tab', currentTab);
+  }, [currentTab]);
 
   // Live state
   const [orders, setOrders] = useState<Order[]>([]);
