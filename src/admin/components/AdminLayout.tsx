@@ -17,11 +17,12 @@ import {
   CheckCircle2,
   Store,
   Truck,
-  Star
+  Star,
+  BookOpen
 } from 'lucide-react';
 import type { AdminUser } from '../../types/ecommerce';
 
-export type AdminTab = 'overview' | 'orders' | 'tracking' | 'products' | 'inventory' | 'customers' | 'reminders' | 'reviews' | 'reports' | 'settings';
+export type AdminTab = 'overview' | 'orders' | 'tracking' | 'products' | 'inventory' | 'customers' | 'reviews' | 'blogs' | 'reminders' | 'reports' | 'settings';
 
 interface AdminLayoutProps {
   currentTab: AdminTab;
@@ -57,6 +58,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     { id: 'inventory', label: 'Inventory & Stock', icon: Boxes, badge: lowStockCount > 0 ? lowStockCount : undefined, badgeVariant: 'amber' },
     { id: 'customers', label: 'Customers & CRM', icon: Users },
     { id: 'reviews', label: 'Customer Reviews', icon: Star, badge: pendingReviewsCount > 0 ? pendingReviewsCount : undefined, badgeVariant: 'amber' },
+    { id: 'blogs', label: 'Blog & Articles', icon: BookOpen },
     { id: 'reminders', label: 'Retention & Reminders', icon: BellRing },
     { id: 'reports', label: 'Analytics & Reports', icon: BarChart3 },
     { id: 'settings', label: 'Settings', icon: Settings },

@@ -213,9 +213,6 @@ export const CustomerReviewsSection: React.FC<CustomerReviewsSectionProps> = ({
         ) : (
           /* Marquee Container with continuous Left-to-Right motion */
           <div className="relative">
-            {/* Fade Gradients for visual smoothness on edges */}
-            <div className="absolute top-0 bottom-0 left-0 w-12 sm:w-24 bg-gradient-to-r from-[#FAF8F5] to-transparent z-10 pointer-events-none" />
-            <div className="absolute top-0 bottom-0 right-0 w-12 sm:w-24 bg-gradient-to-l from-[#FAF8F5] to-transparent z-10 pointer-events-none" />
 
             {/* Marquee Track: Moving from LEFT TO RIGHT continuously */}
             <div

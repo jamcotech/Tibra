@@ -1,15 +1,22 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowRight, BookOpen, Clock, Calendar } from 'lucide-react';
-import { BLOG_POSTS } from '../data/blogArticles';
+import { blogService, type BlogPost } from '../services/blogService';
 import { useShop } from '../context/ShopContext';
 
 export const LatestBlogSection: React.FC = () => {
   const { navigate } = useShop();
+  const [posts, setPosts] = useState<BlogPost[]>(() => blogService.getPosts());
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      setPosts(blogService.getPosts());
+    };
+    window.addEventListener('tibra_blogs_updated', handleUpdate);
+    return () => window.removeEventListener('tibra_blogs_updated', handleUpdate);
+  }, []);
 
   // Pick top 3 latest published blog posts
-  const latestPosts = [...BLOG_POSTS]
-    .sort((a, b) => new Date(b.publishDate).getTime() - new Date(a.publishDate).getTime())
-    .slice(0, 3);
+  const latestPosts = posts.slice(0, 3);
 
   return (
     <section id="latest-blog" className="py-16 sm:py-20 lg:py-24 bg-white border-t border-cream-200">

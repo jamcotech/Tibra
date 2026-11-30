@@ -8,6 +8,7 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { CartDrawer } from './components/CartDrawer';
 import { SeoHead } from './components/SeoHead';
 import { BLOG_POSTS } from './data/blogArticles';
+import { blogService } from './services/blogService';
 import { attributionService } from './services/attributionService';
 import { storeService } from './services/storeService';
 
@@ -142,7 +143,7 @@ function ShopAppContent() {
   }
 
   const selectedPost = activeBlogSlug
-    ? BLOG_POSTS.find(p => p.slug === activeBlogSlug) || BLOG_POSTS[0]
+    ? blogService.getPostBySlug(activeBlogSlug) || BLOG_POSTS.find(p => p.slug === activeBlogSlug) || BLOG_POSTS[0]
     : undefined;
 
   return (

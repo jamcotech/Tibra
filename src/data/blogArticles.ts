@@ -11,6 +11,7 @@ export interface BlogPost {
   excerpt: string;
   content: string[];
   keyTakeaways: string[];
+  imageUrl?: string;
 }
 
 export const BLOG_POSTS: BlogPost[] = [

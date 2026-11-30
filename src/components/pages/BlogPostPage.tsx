@@ -101,23 +101,25 @@ export const BlogPostPage: React.FC<BlogPostPageProps> = ({ post, onBackToBlog }
           </div>
 
           {/* Key Takeaways Box */}
-          <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-cream-200 space-y-2.5">
-            <h3 className="font-serif font-bold text-sm text-botanical-950 uppercase tracking-wide">
-              Key Insights &amp; Takeaways:
-            </h3>
-            <ul className="space-y-2 text-xs sm:text-sm text-botanical-800">
-              {post.keyTakeaways.map((point, i) => (
-                <li key={i} className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#748C48] shrink-0 mt-0.5" />
-                  <span>{point}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {post.keyTakeaways && post.keyTakeaways.length > 0 && (
+            <div className="p-5 rounded-2xl bg-[#FAF8F5] border border-cream-200 space-y-2.5">
+              <h3 className="font-serif font-bold text-sm text-botanical-950 uppercase tracking-wide">
+                Key Insights &amp; Takeaways:
+              </h3>
+              <ul className="space-y-2 text-xs sm:text-sm text-botanical-800">
+                {post.keyTakeaways.map((point, i) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#748C48] shrink-0 mt-0.5" />
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Main Body Content */}
           <div className="space-y-4 text-xs sm:text-sm md:text-base text-botanical-800 leading-relaxed font-normal">
-            {post.content.map((paragraph, idx) => (
+            {(Array.isArray(post.content) ? post.content : [post.content]).map((paragraph, idx) => (
               <p key={idx}>{paragraph}</p>
             ))}
           </div>

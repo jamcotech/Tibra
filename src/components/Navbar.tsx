@@ -45,7 +45,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
     { label: 'Formula', href: '#ingredients', id: 'ingredients' },
     { label: 'Targets', href: '#targets', id: 'targets' },
     { label: 'How to Use', href: '#ritual', id: 'ritual' },
-    { label: 'Packaging', href: '#packaging', id: 'packaging' },
+    { label: 'Blog', href: '/blog/', id: 'blog' },
     { label: 'FAQ', href: '#faq', id: 'faq' },
   ];
 
@@ -102,6 +102,14 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
       }
       return;
     }
+    if (id === 'blog' || href === '/blog/') {
+      if (currentView !== 'blog') {
+        navigate('blog');
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
     if (currentView !== 'home') {
       navigate('home');
       setTimeout(() => {
@@ -120,6 +128,9 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenOrderModal }) => {
     }
     if (currentView === 'track-order') {
       return id === 'track-order';
+    }
+    if (currentView === 'blog' || currentView === 'blog-post') {
+      return id === 'blog';
     }
     if (currentView === 'home') {
       if (id === 'home') {

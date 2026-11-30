@@ -9,6 +9,7 @@ import { InventoryPage } from './pages/InventoryPage';
 import { CustomersPage } from './pages/CustomersPage';
 import { RemindersPage } from './pages/RemindersPage';
 import { ReviewsPage } from './pages/ReviewsPage';
+import { BlogsPage } from './pages/BlogsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { storeService } from '../services/storeService';
@@ -182,6 +183,13 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
 
       {currentTab === 'reviews' && (
         <ReviewsPage onRefresh={refreshAll} />
+      )}
+
+      {currentTab === 'blogs' && (
+        <BlogsPage
+          onRefresh={refreshAll}
+          onBackToStore={onBackToStore}
+        />
       )}
 
       {currentTab === 'reports' && (
