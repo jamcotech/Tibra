@@ -156,8 +156,8 @@ function ShopAppContent() {
         {currentView === 'home' && (
           <>
             <SeoHead
-              title="TIBRA NATURALS | Herbal Oils & Natural Personal Care in Pakistan"
-              description="Discover TIBRA NATURALS, Pakistan's authentic herbal wellness brand offering 100% natural botanical pain relief massage oils for joints, mobility, and everyday comfort."
+              title="TIBRA NATURALS | Herbal Pain Relief Oil in Pakistan"
+              description="Discover TIBRA NATURALS herbal massage oils in Pakistan. Explore botanical blends for everyday massage, joint comfort and active mobility."
               canonicalPath="/"
             />
 

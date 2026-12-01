@@ -1,23 +1,33 @@
-import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import {
   ADMIN_SESSION_COOKIE_NAME,
+  ADMIN_CSRF_COOKIE_NAME,
+  createServerSession,
+  getAdminCredentialsFromEnv,
   getAdminSessionSecret,
-  signAdminSessionToken,
+  getAuthSql,
+  invalidateServerSession,
+  logSecurityEvent,
+  parseCookieHeader,
   verifyAdminRequest
 } from './_lib/adminAuth.ts';
 
-const ALLOWED_ADMIN_EMAILS = new Set([
-  'tibranaturals@gmail.com',
-  'admin@tibranaturals.com',
-  'admin@tibranatural.com',
-  'admin@purefix.com'
-]);
+const loginAttemptsMap = new Map<string, number[]>();
 
-function timingSafeEquals(a: string, b: string): boolean {
-  const bufA = Buffer.from(a, 'utf8');
-  const bufB = Buffer.from(b, 'utf8');
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
+function checkLoginRateLimit(key: string, maxAttempts = 5, windowMs = 15 * 60 * 1000): boolean {
+  const now = Date.now();
+  const list = (loginAttemptsMap.get(key) || []).filter(t => now - t < windowMs);
+  if (list.length >= maxAttempts) {
+    return false;
+  }
+  list.push(now);
+  loginAttemptsMap.set(key, list);
+  if (loginAttemptsMap.size > 500) {
+    for (const [k, v] of loginAttemptsMap.entries()) {
+      if (v.every(t => now - t >= windowMs)) loginAttemptsMap.delete(k);
+    }
+  }
+  return true;
 }
 
 async function parseRequestBody(req: any): Promise<any> {
@@ -46,72 +56,150 @@ async function parseRequestBody(req: any): Promise<any> {
   });
 }
 
-export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+function buildSessionCookies(rawSessionId: string, csrfToken: string, maxAgeSec: number, isProd: boolean): string[] {
+  const secFlag = isProd ? '; Secure' : '';
+  return [
+    `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(rawSessionId)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${secFlag}`,
+    `${ADMIN_CSRF_COOKIE_NAME}=${encodeURIComponent(csrfToken)}; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}${secFlag}`
+  ];
+}
 
-  if (req.method === 'OPTIONS') {
-    return res.status(200).end();
-  }
+export interface AdminAuthHandlerDeps {
+  getSql?: () => Promise<any>;
+  getCreds?: () => { email: string; passwordHash: string; secret: string } | null;
+  disableRateLimit?: boolean;
+}
 
-  // GET /api/admin-auth -> check active session
-  if (req.method === 'GET') {
-    const auth = verifyAdminRequest(req);
-    if (!auth.ok) {
-      return res.status(auth.status).json({ success: false, authenticated: false, error: auth.error });
+export function createAdminAuthHandler(deps: AdminAuthHandlerDeps = {}) {
+  const resolveSql = deps.getSql || getAuthSql;
+  const resolveCreds = deps.getCreds || getAdminCredentialsFromEnv;
+
+  return async function handler(req: any, res: any) {
+    if (req.headers?.origin) {
+      res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
     }
-    return res.status(200).json({ success: true, authenticated: true, email: auth.email });
-  }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-CSRF-Token');
 
-  // DELETE /api/admin-auth -> logout
-  if (req.method === 'DELETE') {
-    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-    res.setHeader(
-      'Set-Cookie',
-      `${ADMIN_SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isProd ? '; Secure' : ''}`
-    );
-    return res.status(200).json({ success: true, authenticated: false });
-  }
+    if (req.method === 'OPTIONS') {
+      return res.status(200).end();
+    }
 
-  // POST /api/admin-auth -> login
-  if (req.method === 'POST') {
-    const secret = getAdminSessionSecret();
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    if (!secret || !adminPassword || adminPassword.trim().length === 0) {
+    const sql = await resolveSql();
+    if (!sql) {
       return res.status(503).json({
         success: false,
-        error: 'Server admin authentication is not configured. Please set ADMIN_SESSION_SECRET and ADMIN_PASSWORD in Vercel Environment Variables.'
+        error: 'Database unavailable for admin session management.'
       });
     }
 
-    const body = (await parseRequestBody(req)) || {};
-    const cleanEmail = String(body.email || '').trim().toLowerCase();
-    const pass = String(body.password || '');
-
-    if (!ALLOWED_ADMIN_EMAILS.has(cleanEmail) || !timingSafeEquals(pass, adminPassword.trim())) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid email or password.'
-      });
-    }
-
-    const { token, expiresAt } = signAdminSessionToken(cleanEmail, secret);
     const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-    res.setHeader(
-      'Set-Cookie',
-      `${ADMIN_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${isProd ? '; Secure' : ''}`
-    );
 
-    return res.status(200).json({
-      success: true,
-      authenticated: true,
-      email: cleanEmail,
-      token,
-      expiresAt
-    });
-  }
+    // GET /api/admin-auth -> verify current session cookie
+    if (req.method === 'GET') {
+      const creds = resolveCreds();
+      const auth = await verifyAdminRequest(req, {
+        sql,
+        overrideSecret: creds?.secret ?? getAdminSessionSecret(),
+        requireCsrf: false
+      });
+      if (!auth.ok) {
+        return res.status(auth.status || 401).json({
+          success: false,
+          authenticated: false,
+          error: auth.error
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        authenticated: true,
+        email: auth.email,
+        csrfToken: auth.csrfToken
+      });
+    }
 
-  return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` });
+    // DELETE /api/admin-auth -> logout & invalidate server-side session
+    if (req.method === 'DELETE') {
+      const creds = resolveCreds();
+      const secret = creds?.secret ?? getAdminSessionSecret();
+      const cookies = parseCookieHeader(req.headers?.cookie || req.headers?.Cookie);
+      const rawSessionId = cookies[ADMIN_SESSION_COOKIE_NAME];
+      if (rawSessionId && secret) {
+        await invalidateServerSession(sql, rawSessionId, secret).catch(() => {});
+        logSecurityEvent('auth_logout', {});
+      }
+      res.setHeader('Set-Cookie', buildSessionCookies('', '', 0, isProd));
+      return res.status(200).json({ success: true, authenticated: false });
+    }
+
+    // POST /api/admin-auth -> login with bcrypt + session rotation
+    if (req.method === 'POST') {
+      const creds = resolveCreds();
+      if (!creds) {
+        return res.status(503).json({
+          success: false,
+          error: 'Admin authentication is not configured. Required environment variables: ADMIN_EMAIL, ADMIN_PASSWORD_HASH, ADMIN_SESSION_SECRET.'
+        });
+      }
+
+      const body = (await parseRequestBody(req)) || {};
+      const cleanEmail = String(body.email || '').trim().toLowerCase();
+      const password = String(body.password || '');
+
+      if (!cleanEmail || !password) {
+        return res.status(400).json({ success: false, error: 'Email and password are required.' });
+      }
+
+      if (!deps.disableRateLimit) {
+        const ip = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+        if (!checkLoginRateLimit(`ip:${ip}`) || !checkLoginRateLimit(`email:${cleanEmail}`)) {
+          logSecurityEvent('auth_login_rate_limited', { email: cleanEmail });
+          return res.status(429).json({
+            success: false,
+            error: 'Too many failed login attempts. Please wait 15 minutes and try again.'
+          });
+        }
+      }
+
+      const emailMatches = cleanEmail === creds.email;
+      let passwordMatches = false;
+      try {
+        passwordMatches = await bcrypt.compare(password, creds.passwordHash);
+      } catch {
+        passwordMatches = false;
+      }
+
+      if (!emailMatches || !passwordMatches) {
+        logSecurityEvent('auth_login_failed', { email: cleanEmail });
+        return res.status(401).json({
+          success: false,
+          error: 'Invalid email or password.'
+        });
+      }
+
+      // Session rotation (anti-fixation): invalidate any prior session cookie
+      const cookies = parseCookieHeader(req.headers?.cookie || req.headers?.Cookie);
+      const priorSession = cookies[ADMIN_SESSION_COOKIE_NAME];
+      if (priorSession) {
+        await invalidateServerSession(sql, priorSession, creds.secret).catch(() => {});
+      }
+
+      const { rawSessionId, csrfToken, expiresAt } = await createServerSession(sql, cleanEmail, creds.secret);
+      res.setHeader('Set-Cookie', buildSessionCookies(rawSessionId, csrfToken, 86400, isProd));
+      logSecurityEvent('auth_login_success', { email: cleanEmail });
+
+      return res.status(200).json({
+        success: true,
+        authenticated: true,
+        email: cleanEmail,
+        csrfToken,
+        expiresAt
+      });
+    }
+
+    return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` });
+  };
 }
+
+export default createAdminAuthHandler();

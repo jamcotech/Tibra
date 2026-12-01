@@ -107,17 +107,27 @@ export const HeroSection: React.FC<HeroSectionProps> = () => {
       >
         {/* ── FULL-BLEED HARDWARE-ACCELERATED VISUAL HERO (LCP & CLS OPTIMIZED) ── */}
         <div className="absolute inset-0 overflow-hidden">
-          {/* Universal Cinematic Slow-Motion Video with Native 39KB WebP Poster for instant LCP render on Mobile & Desktop */}
+          {/* High-priority eager LCP image matching index.html preload */}
+          <img
+            src="/assets/tibra-naturals-herbal-wellness-hero-poster.webp"
+            alt="TIBRA NATURALS Herbal Pain Relief Massage Oil Bottle"
+            width={1280}
+            height={720}
+            fetchPriority="high"
+            decoding="async"
+            className="hero-video-media absolute inset-0 w-full h-full object-cover"
+          />
+          {/* Universal Cinematic Slow-Motion Video */}
           <video
             ref={videoRef}
             className="hero-video-media absolute inset-0 w-full h-full object-cover"
             src="/assets/hero-video-002.mp4"
-            poster="/assets/hero-video-poster.webp"
+            poster="/assets/tibra-naturals-herbal-wellness-hero-poster.webp"
             autoPlay
             muted
             loop
             playsInline
-            preload="metadata"
+            preload="none"
           />
         </div>
 

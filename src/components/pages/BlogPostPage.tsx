@@ -14,7 +14,9 @@ export const BlogPostPage: React.FC<BlogPostPageProps> = ({ post, onBackToBlog }
     '@type': 'Article',
     headline: post.title,
     description: post.metaDescription,
-    image: 'https://www.tibranaturals.com/assets/purefix-bottle-box-showcase.jpg',
+    image: post.imageUrl
+      ? `https://www.tibranaturals.com${post.imageUrl.startsWith('/') ? post.imageUrl : `/${post.imageUrl}`}`
+      : 'https://www.tibranaturals.com/assets/tibra-naturals-pain-relief-oil-box-packaging.webp',
     datePublished: post.publishDate,
     dateModified: post.modifiedDate,
     author: {
@@ -27,7 +29,7 @@ export const BlogPostPage: React.FC<BlogPostPageProps> = ({ post, onBackToBlog }
       name: 'TIBRA NATURALS',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://www.tibranaturals.com/assets/tibra-logo.png'
+        url: 'https://www.tibranaturals.com/assets/tibra-naturals-brand-logo.png'
       }
     },
     mainEntityOfPage: {

@@ -115,29 +115,26 @@ export const CookieConsentBanner: React.FC = () => {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed bottom-0 inset-x-0 z-50 p-2.5 sm:p-6 pointer-events-none pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="max-w-2xl mx-auto bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl border border-cream-300 shadow-2xl p-4 sm:p-7 pointer-events-auto text-[#252E15] transition-all duration-300">
+    <div className="fixed bottom-0 inset-x-0 z-50 p-2 sm:p-5 pointer-events-none pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <div className="max-w-2xl mx-auto bg-white/95 backdrop-blur-md rounded-2xl border border-cream-300 shadow-xl p-3 sm:p-5 pointer-events-auto text-[#252E15] transition-all duration-300">
         
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-3 border-b border-cream-200">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#748C48]/15 text-[#748C48] flex items-center justify-center shrink-0">
-              <Cookie className="w-5 h-5" />
+        <div className="flex items-center justify-between gap-3 pb-2 border-b border-cream-200">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#748C48]/15 text-[#748C48] flex items-center justify-center shrink-0">
+              <Cookie className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="font-serif font-bold text-base text-[#252E15]">
+            <div className="min-w-0">
+              <h3 className="font-serif font-bold text-sm sm:text-base text-[#252E15] truncate">
                 Cookie &amp; Privacy Preferences
               </h3>
-              <p className="text-[11px] text-[#252E15]/70">
-                TIBRA NATURALS values your transparency and privacy
-              </p>
             </div>
           </div>
 
           <button
             onClick={() => setIsVisible(false)}
-            className="text-stone-400 hover:text-stone-700 p-1 rounded-full transition-colors"
-            aria-label="Dismiss banner"
+            className="text-stone-500 hover:text-stone-800 p-1 rounded-full transition-colors shrink-0 cursor-pointer"
+            aria-label="Dismiss cookie banner"
           >
             <X className="w-4 h-4" />
           </button>
@@ -145,15 +142,12 @@ export const CookieConsentBanner: React.FC = () => {
 
         {/* Content */}
         {!isCustomizeOpen ? (
-          <div className="py-4 space-y-3 text-xs leading-relaxed text-[#252E15]/85">
+          <div className="py-2.5 sm:py-3 text-[11px] sm:text-xs leading-relaxed text-[#252E15]/85">
             <p>
-              We use essential cookies to maintain site functionality, cart sessions, and secure checkout. With your consent, we also collect anonymized performance and analytics cookies to improve botanical wellness guides and user rituals.
-            </p>
-            <p className="text-[11px] text-[#252E15]/70">
-              Learn more in our{' '}
-              <a href="/privacy-policy/" className="text-[#748C48] underline font-medium hover:text-[#5F7339]">
+              We use essential cookies for cart &amp; secure checkout, plus optional analytics to improve our site.{' '}
+              <a href="/privacy-policy/" className="text-[#506326] underline font-semibold hover:text-[#3A4A1B]">
                 Privacy Policy
-              </a>.
+              </a>
             </p>
           </div>
         ) : (

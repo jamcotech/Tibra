@@ -79,7 +79,7 @@ const routes = [
     description: 'Buy authentic TIBRA NATURALS Pain Relief Oil (30ml). 100% natural herbal formula with Turmeric, Ginger & Boswellia. Cash on Delivery across Pakistan. Rs. 1,500.',
     h1: 'TIBRA NATURALS Pain Relief Oil – 30ml',
     content: 'Authentic 100% natural herbal blend formulated with Turmeric, Ginger, Wintergreen, Eucalyptus and Boswellia for active mobility and soothing joint massage in Pakistan.',
-    preloadImage: '/assets/tibra-bottle-transparent.webp',
+    preloadImage: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp',
     schema: {
       '@context': 'https://schema.org',
       '@graph': [
@@ -87,8 +87,9 @@ const routes = [
           '@type': 'Product',
           name: 'TIBRA NATURALS Pain Relief Oil',
           image: [
-            'https://www.tibranaturals.com/assets/tibra-bottle-box-showcase.webp',
-            'https://www.tibranaturals.com/assets/packaging-showcase-003.webp'
+            'https://www.tibranaturals.com/assets/tibra-naturals-pain-relief-oil-box-packaging.webp',
+            'https://www.tibranaturals.com/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp',
+            'https://www.tibranaturals.com/assets/tibra-naturals-pain-relief-oil-packaging-showcase.webp'
           ],
           description: '100% Natural Herbal Topical Blend formulated with Turmeric, Ginger, Wintergreen, Eucalyptus and Boswellia for soothing joint and muscle massage.',
           sku: 'TN-PRO-030',
@@ -111,6 +112,17 @@ const routes = [
               url: 'https://www.tibranaturals.com/products/pain-relief-oil/',
               priceCurrency: 'PKR',
               price: '2600',
+              priceValidUntil: '2027-12-31',
+              itemCondition: 'https://schema.org/NewCondition',
+              availability: 'https://schema.org/InStock',
+              seller: { '@type': 'Organization', name: 'TIBRA NATURALS' }
+            },
+            {
+              '@type': 'Offer',
+              name: 'Complete Family Care (Pack of 3 - 90ml Total)',
+              url: 'https://www.tibranaturals.com/products/pain-relief-oil/',
+              priceCurrency: 'PKR',
+              price: '3600',
               priceValidUntil: '2027-12-31',
               itemCondition: 'https://schema.org/NewCondition',
               availability: 'https://schema.org/InStock',
@@ -675,7 +687,7 @@ routes.forEach((route) => {
 
   // Strip Homepage-specific hero poster preload from deep routes
   html = html.replace(
-    /<link rel="preload" as="image" href="\/assets\/hero-video-poster\.webp".*?\/>\s*/s,
+    /<link rel="preload" as="image" href="\/assets\/tibra-naturals-herbal-wellness-hero-poster\.webp".*?\/>\s*/s,
     ''
   );
 

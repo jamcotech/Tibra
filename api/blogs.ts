@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { neon } from '@neondatabase/serverless';
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
 
 function getPgClient() {
   const connString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
@@ -40,9 +41,10 @@ async function ensureSchema(sql: any) {
 }
 
 export default async function handler(req: IncomingMessage & { query?: any; body?: any }, res: ServerResponse & { status: (code: number) => any; json: (data: any) => any }) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Origin', (req as any).headers?.origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).json({ ok: true });
@@ -72,6 +74,14 @@ export default async function handler(req: IncomingMessage & { query?: any; body
     } catch (err: any) {
       console.error('[Blogs GET error]', err);
       return res.status(500).json({ success: false, error: err?.message || 'Database error' });
+    }
+  }
+
+  // Admin authentication required for blog mutations (POST, PUT, DELETE)
+  if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
+    const auth = await verifyAdminRequest(req, { sql });
+    if (!auth.ok) {
+      return res.status(auth.status || 401).json({ success: false, error: auth.error });
     }
   }
 

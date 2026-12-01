@@ -1,7 +1,10 @@
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
+
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -59,6 +62,10 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === 'POST' || req.method === 'PUT') {
+      const auth = await verifyAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status || 401).json({ success: false, error: auth.error });
+      }
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       return res.status(200).json({ success: true, pricing: { ...DEFAULT_PRICING, ...body } });
     }

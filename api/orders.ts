@@ -681,7 +681,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
     res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
     if (req.method === 'OPTIONS') {
       return res.status(200).end();
@@ -713,12 +713,14 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
       if (req.method === 'GET') {
         const { id, orderNumber, includeTest, paginated, page, limit, days, status, search, dateFrom, dateTo, since, action } = query;
 
+        // Every GET on /api/orders (admin orders list, inventory, customer PII) requires a valid admin session
+        const adminGetAuth = await verifyAdminRequest(req, { sql, overrideSecret: deps.adminSessionSecret });
+        if (!adminGetAuth.ok) {
+          return res.status(adminGetAuth.status || 401).json({ success: false, error: adminGetAuth.error });
+        }
+
         // Admin Inventory & Reconciliation Status
         if (action === 'inventory') {
-          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
-          if (!auth.ok) {
-            return res.status(auth.status).json({ success: false, error: auth.error });
-          }
           const invRows = await sql`SELECT sku, product_id, product_name, stock, threshold, is_reconciled, updated_at FROM tibra_inventory ORDER BY sku ASC;`;
           return res.status(200).json({
             success: true,
@@ -751,7 +753,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
           return res.status(200).json({ success: true, order: rowToOrder(rows[0]) });
         }
 
-        const showTest = includeTest === 'true' && verifyAdminRequest(req, deps.adminSessionSecret).ok;
+        const showTest = includeTest === 'true';
 
         // Incremental polling endpoint (?since=ISO)
         if (since && typeof since === 'string') {
@@ -888,9 +890,9 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
 
         // Action: Retry failed/pending WhatsApp notification
         if (query.action === 'retry_whatsapp' || body.action === 'retry_whatsapp') {
-          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+          const auth = await verifyAdminRequest(req, { sql, overrideSecret: deps.adminSessionSecret });
           if (!auth.ok) {
-            return res.status(auth.status).json({ success: false, error: auth.error });
+            return res.status(auth.status || 401).json({ success: false, error: auth.error });
           }
           const targetId = body.id || body.orderId;
           if (!targetId) {
@@ -926,9 +928,9 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
 
         // Action: Durable Outbox Processor (claims queued/failed notifications safely without duplicates)
         if (query.action === 'process_whatsapp_outbox' || body.action === 'process_whatsapp_outbox') {
-          const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+          const auth = await verifyAdminRequest(req, { sql, overrideSecret: deps.adminSessionSecret });
           if (!auth.ok) {
-            return res.status(auth.status).json({ success: false, error: auth.error });
+            return res.status(auth.status || 401).json({ success: false, error: auth.error });
           }
           const candidates = await sql`
             SELECT id FROM tibra_orders
@@ -1225,9 +1227,9 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
       // PUT / PATCH /api/orders (Admin Order Updates, Bulk Status & Inventory Reconciliation)
       // =========================================================================
       if (req.method === 'PUT' || req.method === 'PATCH') {
-        const auth = verifyAdminRequest(req, deps.adminSessionSecret);
+        const auth = await verifyAdminRequest(req, { sql, overrideSecret: deps.adminSessionSecret });
         if (!auth.ok) {
-          return res.status(auth.status).json({ success: false, error: auth.error });
+          return res.status(auth.status || 401).json({ success: false, error: auth.error });
         }
 
         const body = (await parseRequestBody(req)) || {};

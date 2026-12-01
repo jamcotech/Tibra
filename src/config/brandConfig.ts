@@ -77,7 +77,7 @@ export const BRAND_CONFIG = {
   
   // Global Meta Defaults
   meta: {
-    defaultTitle: 'TIBRA NATURALS | Herbal Oils & Natural Personal Care in Pakistan',
+    defaultTitle: 'TIBRA NATURALS | Herbal Pain Relief Oil in Pakistan',
     defaultDescription: 'Discover TIBRA NATURALS, Pakistan’s authentic herbal wellness brand offering natural botanical pain relief massage oils for joints, mobility, and active living.',
     defaultKeywords: 'TIBRA NATURALS, pain relief oil Pakistan, herbal massage oil, joint massage oil, joron ke dard ka oil, natural wellness oils Pakistan',
     defaultOgImage: 'https://www.tibranaturals.com/assets/tibra-naturals-brand-logo.png',

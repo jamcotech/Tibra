@@ -274,9 +274,10 @@ export default async function handler(req: IncomingMessage & { query?: any; body
   }
 
   // Set CORS headers
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-token');
+    res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).json({ ok: true });
@@ -301,8 +302,14 @@ export default async function handler(req: IncomingMessage & { query?: any; body
     }
 
     const queryParams = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`).searchParams;
-    const adminAuth = verifyAdminRequest(req);
-    const isAdmin = queryParams.get('admin') === 'true' && adminAuth.ok;
+    const isAdminQuery = queryParams.get('admin') === 'true';
+    const adminAuth = (isAdminQuery || req.method === 'PATCH' || req.method === 'PUT' || req.method === 'DELETE')
+      ? await verifyAdminRequest(req, { sql })
+      : { ok: false, status: 401, error: 'Unauthorized' };
+    if (isAdminQuery && req.method === 'GET' && !adminAuth.ok) {
+      return res.status(adminAuth.status || 401).json({ success: false, error: adminAuth.error });
+    }
+    const isAdmin = isAdminQuery && adminAuth.ok;
 
     // GET /api/reviews
     if (req.method === 'GET') {
