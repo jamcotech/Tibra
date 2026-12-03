@@ -17,13 +17,20 @@ import { TIBRA_PRODUCTS, INITIAL_ORDERS, INITIAL_INVENTORY } from './mockData';
 import { attributionService } from './attributionService';
 import { crmService } from './crmService';
 
-const ADMIN_SESSION_TOKEN_KEY = 'tibra_admin_session_token';
+let inMemoryCsrfToken: string | null = null;
+
+function getCsrfToken(): string | null {
+  if (inMemoryCsrfToken) return inMemoryCsrfToken;
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)tibra_csrf_token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
 
 function getAdminAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem(ADMIN_SESSION_TOKEN_KEY) : null;
+  const csrf = getCsrfToken();
   return {
     ...extra,
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
+    ...(csrf ? { 'x-csrf-token': csrf } : {})
   };
 }
 
@@ -1078,7 +1085,10 @@ export const storeService = {
       return this.getOrders();
     }
     try {
-      const res = await fetch('/api/orders?paginated=true&page=1&limit=100&days=30');
+      const res = await fetch('/api/orders?paginated=true&page=1&limit=100&days=30', {
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
+      });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.orders)) {
@@ -1145,7 +1155,10 @@ export const storeService = {
       return { updatedCount: orders.length, orders };
     }
     try {
-      const res = await fetch(`/api/orders?since=${encodeURIComponent(this.lastServerTimestamp)}`);
+      const res = await fetch(`/api/orders?since=${encodeURIComponent(this.lastServerTimestamp)}`, {
+        credentials: 'include',
+        headers: getAdminAuthHeaders()
+      });
       if (!res.ok) return { updatedCount: 0, orders: this.getOrders() };
       const data = await res.json();
       if (data.success && Array.isArray(data.orders)) {
@@ -1762,14 +1775,34 @@ export const storeService = {
         body: JSON.stringify({ email: cleanEmail, password: pass })
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.success && data.token) {
-        sessionStorage.setItem(ADMIN_SESSION_TOKEN_KEY, data.token);
-        localStorage.setItem(STORAGE_KEYS.AUTH, 'true');
+      if (res.ok && data.success && data.authenticated) {
+        inMemoryCsrfToken = data.csrfToken || getCsrfToken();
         return { success: true };
       }
       return { success: false, error: data?.error || 'Invalid email or password.' };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Could not reach authentication server.' };
+    }
+  },
+
+  async verifyServerSession(): Promise<{ authenticated: boolean; email?: string; error?: string }> {
+    if (typeof window === 'undefined' || typeof fetch !== 'function') {
+      return { authenticated: false };
+    }
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'GET',
+        credentials: 'include'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success && data.authenticated) {
+        if (data.csrfToken) inMemoryCsrfToken = data.csrfToken;
+        return { authenticated: true, email: data.email };
+      }
+      inMemoryCsrfToken = null;
+      return { authenticated: false, error: data?.error };
+    } catch {
+      return { authenticated: false };
     }
   },
 
@@ -1812,9 +1845,9 @@ export const storeService = {
   },
 
   logout(): void {
+    inMemoryCsrfToken = null;
     localStorage.removeItem(STORAGE_KEYS.AUTH);
     if (typeof window !== 'undefined') {
-      sessionStorage.removeItem(ADMIN_SESSION_TOKEN_KEY);
       fetch('/api/admin-auth', { method: 'DELETE', credentials: 'include' }).catch(() => {});
     }
   },

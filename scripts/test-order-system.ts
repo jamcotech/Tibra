@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import { createOrdersHandler } from '../api/orders.ts';
-import { signAdminSessionToken } from '../api/_lib/adminAuth.ts';
+import { createAdminAuthHandler } from '../api/admin-auth.ts';
+import { ADMIN_SESSION_COOKIE_NAME } from '../api/_lib/adminAuth.ts';
 
 /**
  * Isolated In-Memory SQL Adapter mimicking Neon PostgreSQL tagged template queries
@@ -8,6 +10,7 @@ import { signAdminSessionToken } from '../api/_lib/adminAuth.ts';
  */
 class IsolatedTestSql {
   orders: any[] = [];
+  sessions: Map<string, { session_hash: string; email: string; csrf_token: string; expires_at: string }> = new Map();
   counters: Map<number, number> = new Map();
   inventory: Map<string, { sku: string; product_id: string; product_name: string; stock: number; threshold: number; is_reconciled: boolean }> = new Map([
     ['TN-PRO-030', { sku: 'TN-PRO-030', product_id: 'tibra-natural-joint-oil-30ml', product_name: 'TIBRA NATURALS Pain Relief Oil (30 ML)', stock: 1500, threshold: 25, is_reconciled: false }],
@@ -25,6 +28,28 @@ class IsolatedTestSql {
     }
 
     const sqlText = strings.join('?').replace(/\s+/g, ' ').trim();
+
+    // 0. Admin Sessions (create, lookup, cleanup, delete)
+    if (sqlText.startsWith('INSERT INTO tibra_admin_sessions')) {
+      const [session_hash, email, csrf_token, expires_at] = values;
+      this.sessions.set(session_hash, { session_hash, email, csrf_token, expires_at });
+      return [];
+    }
+    if (sqlText.startsWith('SELECT email, csrf_token, expires_at FROM tibra_admin_sessions')) {
+      const row = this.sessions.get(values[0]);
+      return row ? [row] : [];
+    }
+    if (sqlText.startsWith('DELETE FROM tibra_admin_sessions WHERE expires_at')) {
+      const now = Date.now();
+      for (const [k, v] of this.sessions.entries()) {
+        if (new Date(v.expires_at).getTime() <= now) this.sessions.delete(k);
+      }
+      return [];
+    }
+    if (sqlText.startsWith('DELETE FROM tibra_admin_sessions WHERE session_hash = ?')) {
+      this.sessions.delete(values[0]);
+      return [];
+    }
 
     // 1. Idempotency lookup
     if (sqlText.startsWith('SELECT * FROM tibra_orders WHERE idempotency_key = ?')) {
@@ -276,8 +301,42 @@ async function runTests() {
   let whatsappShouldFail = false;
 
   const TEST_SESSION_SECRET = 'isolated_test_admin_session_secret_2026_secure';
-  const adminToken = signAdminSessionToken('admin@tibranaturals.com', TEST_SESSION_SECRET).token;
-  const adminAuthHeaders = { Authorization: `Bearer ${adminToken}` };
+  const TEST_ADMIN_EMAIL = 'admin@tibranaturals.com';
+  const TEST_ADMIN_HASH = bcrypt.hashSync('SuperSecureTestPass123!', 4);
+
+  const authHandler = createAdminAuthHandler({
+    getSql: async () => db.tag,
+    getCreds: () => ({ email: TEST_ADMIN_EMAIL, passwordHash: TEST_ADMIN_HASH, secret: TEST_SESSION_SECRET }),
+    disableRateLimit: true
+  });
+
+  // Invalid login test
+  const badLogin = await invokeHandler(authHandler, {
+    method: 'POST',
+    body: { email: TEST_ADMIN_EMAIL, password: 'WrongPassword' }
+  });
+  assert.equal(badLogin.statusCode, 401, 'Invalid password must return 401');
+
+  // Valid login -> extract HttpOnly cookie + CSRF token
+  let setCookies: string[] = [];
+  const loginRes = await new Promise<{ statusCode: number; body: any }>((resolve) => {
+    const res: any = {
+      setHeader: (k: string, v: any) => {
+        if (k.toLowerCase() === 'set-cookie') setCookies = Array.isArray(v) ? v : [String(v)];
+      },
+      status: (c: number) => { res._code = c; return res; },
+      json: (d: any) => resolve({ statusCode: res._code || 200, body: d })
+    };
+    authHandler({ method: 'POST', headers: { host: 'localhost' }, body: { email: TEST_ADMIN_EMAIL, password: 'SuperSecureTestPass123!' } }, res);
+  });
+  assert.equal(loginRes.statusCode, 200);
+  assert.equal(loginRes.body.authenticated, true);
+  assert.ok(loginRes.body.csrfToken, 'Login must return csrfToken');
+  const sessionCookiePair = setCookies.find(c => c.startsWith(`${ADMIN_SESSION_COOKIE_NAME}=`))!.split(';')[0];
+  const adminAuthHeaders = {
+    cookie: sessionCookiePair,
+    'x-csrf-token': loginRes.body.csrfToken
+  };
 
   const handler = createOrdersHandler({
     getSql: async () => db.tag,
@@ -392,10 +451,10 @@ async function runTests() {
   db.simulateFailure = false;
   console.log('✓ Temporary DB failure returns safe 500 error without crashing');
 
-  // Test E: Admin Security Check (503 if unconfigured, 401 on legacy/forged token, 200 on signed HMAC session)
+  // Test E: Admin Security Check (503 if unconfigured, 401 on missing/legacy cookie, 403 on missing CSRF, 200 on valid cookie + CSRF)
   const unconfiguredRes = await invokeHandler(unconfiguredHandler, {
     method: 'PATCH',
-    headers: { 'x-admin-token': 'purefix_admin_2026' },
+    headers: adminAuthHeaders,
     body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
   });
   assert.equal(unconfiguredRes.statusCode, 503, 'Missing ADMIN_SESSION_SECRET must return 503');
@@ -412,6 +471,13 @@ async function runTests() {
     body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
   });
   assert.equal(unauthBulk.statusCode, 401, 'Unauthorized bulk update must return 401');
+
+  const missingCsrfBulk = await invokeHandler(handler, {
+    method: 'PATCH',
+    headers: { cookie: sessionCookiePair },
+    body: { action: 'bulk_status', orderIds: [storedOrder.id], status: 'approved' }
+  });
+  assert.equal(missingCsrfBulk.statusCode, 403, 'Missing CSRF token on state-changing admin request must return 403');
 
   const authBulk = await invokeHandler(handler, {
     method: 'PATCH',

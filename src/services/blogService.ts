@@ -162,11 +162,22 @@ class BlogService {
   /**
    * Sync single blog to server API (best-effort)
    */
+  private getAdminCsrfHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    if (typeof document === 'undefined') return extra;
+    const match = document.cookie.match(/(?:^|;\s*)tibra_csrf_token=([^;]+)/);
+    const csrf = match ? decodeURIComponent(match[1]) : null;
+    return {
+      ...extra,
+      ...(csrf ? { 'x-csrf-token': csrf } : {})
+    };
+  }
+
   private async syncToServer(post: BlogPost, method: 'POST' | 'PUT') {
     try {
       await fetch('/api/blogs', {
         method,
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        headers: this.getAdminCsrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(post)
       });
     } catch (err) {
@@ -177,7 +188,9 @@ class BlogService {
   private async syncDeleteToServer(slug: string) {
     try {
       await fetch(`/api/blogs?slug=${encodeURIComponent(slug)}`, {
-        method: 'DELETE'
+        method: 'DELETE',
+        credentials: 'include',
+        headers: this.getAdminCsrfHeaders()
       });
     } catch (err) {
       // Fallback

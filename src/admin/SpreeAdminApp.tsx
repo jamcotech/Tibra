@@ -21,7 +21,8 @@ interface SpreeAdminAppProps {
 }
 
 export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => storeService.isAuthenticated());
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
   const [currentTab, setCurrentTab] = useState<AdminTab>(() => {
     if (typeof window !== 'undefined') {
       const saved = sessionStorage.getItem('tibra_admin_active_tab');
@@ -71,6 +72,19 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
   };
 
   useEffect(() => {
+    let active = true;
+    storeService.verifyServerSession().then((res) => {
+      if (!active) return;
+      setIsAuthenticated(res.authenticated);
+      setIsAuthChecking(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
     refreshAll();
 
     // Immediately sync latest orders from server API
@@ -103,12 +117,20 @@ export const SpreeAdminApp: React.FC<SpreeAdminAppProps> = ({ onBackToStore }) =
       window.removeEventListener('purefix_products_updated', handleProducts);
       window.removeEventListener('purefix_inventory_updated', handleInventory);
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const handleLogout = () => {
     storeService.logout();
     setIsAuthenticated(false);
   };
+
+  if (isAuthChecking) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center text-sm text-zinc-600 font-medium">
+        Verifying secure admin session...
+      </div>
+    );
+  }
 
   if (!isAuthenticated) {
     return (

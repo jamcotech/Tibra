@@ -81,13 +81,21 @@ function generateReorderToken(orderId: string, phone: string, name: string): str
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
+
 export default async function handler(req: any, res: any) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
+  }
+
+  const auth = await verifyAdminRequest(req);
+  if (!auth.ok) {
+    return res.status(auth.status || 401).json({ success: false, error: auth.error });
   }
 
   try {

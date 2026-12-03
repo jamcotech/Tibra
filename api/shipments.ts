@@ -3,11 +3,13 @@ import { db } from './_lib/db';
 import { getCourierAdapter } from './_lib/couriers';
 import { formatPKTDateTime } from './_lib/security';
 import type { ShipmentRecord, TrackingStatus } from './_lib/types';
+import { verifyAdminRequest } from './_lib/adminAuth.ts';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Origin', (req as any).headers?.origin || '*');
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -38,11 +40,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         return res.status(200).json({ success: true, shipment, events });
       }
 
+      const auth = await verifyAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status || 401).json({ success: false, error: auth.error });
+      }
       const shipments = await db.getShipments();
       return res.status(200).json({ success: true, count: shipments.length, shipments });
     }
 
     if (req.method === 'POST') {
+      const auth = await verifyAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status || 401).json({ success: false, error: auth.error });
+      }
       // Create or book shipment
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       const { orderId, courier, trackingNumber: manualTracking, notes, adminUser } = body;
@@ -133,6 +143,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     if (req.method === 'PUT') {
+      const auth = await verifyAdminRequest(req);
+      if (!auth.ok) {
+        return res.status(auth.status || 401).json({ success: false, error: auth.error });
+      }
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
       const { shipmentId, status, location, notes, adminUser, reason } = body;
 

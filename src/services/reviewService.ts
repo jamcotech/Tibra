@@ -81,11 +81,17 @@ export const DEFAULT_AUTHENTIC_REVIEWS: CustomerReview[] = [
 const CACHE_KEY = 'tibra_reviews_cache_v1';
 const ADMIN_CACHE_KEY = 'tibra_admin_reviews_cache_v1';
 
+function getCsrfToken(): string | null {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(/(?:^|;\s*)tibra_csrf_token=([^;]+)/);
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
 function getAdminAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
-  const token = typeof window !== 'undefined' ? sessionStorage.getItem('tibra_admin_session_token') : null;
+  const csrf = getCsrfToken();
   return {
     ...extra,
-    ...(token ? { Authorization: `Bearer ${token}` } : {})
+    ...(csrf ? { 'x-csrf-token': csrf } : {})
   };
 }
 
