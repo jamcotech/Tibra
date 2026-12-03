@@ -81,7 +81,7 @@ function generateReorderToken(orderId: string, phone: string, name: string): str
   return Buffer.from(JSON.stringify(payload)).toString('base64url');
 }
 
-import { verifyAdminRequest } from './_lib/adminAuth';
+import { verifyAdminRequest } from './_lib/adminAuth.js';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');

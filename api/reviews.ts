@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { neon } from '@neondatabase/serverless';
-import { verifyAdminRequest } from './_lib/adminAuth';
+import { verifyAdminRequest } from './_lib/adminAuth.js';
 
 export interface ReviewRecord {
   id: string;
