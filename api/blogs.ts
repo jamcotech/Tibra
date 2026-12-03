@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { neon } from '@neondatabase/serverless';
-import { verifyAdminRequest } from './_lib/adminAuth.ts';
+import { verifyAdminRequest } from './_lib/adminAuth';
 
 function getPgClient() {
   const connString = process.env.DATABASE_URL || process.env.POSTGRES_URL;

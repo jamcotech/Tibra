@@ -92,7 +92,7 @@ async function parseRequestBody(req: any): Promise<any> {
   });
 }
 
-import { verifyAdminRequest } from './_lib/adminAuth.ts';
+import { verifyAdminRequest } from './_lib/adminAuth';
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');

@@ -3,7 +3,7 @@ import { db } from './_lib/db';
 import { getCourierAdapter } from './_lib/couriers';
 import { formatPKTDateTime } from './_lib/security';
 import type { ShipmentRecord, TrackingStatus } from './_lib/types';
-import { verifyAdminRequest } from './_lib/adminAuth.ts';
+import { verifyAdminRequest } from './_lib/adminAuth';
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Access-Control-Allow-Origin', (req as any).headers?.origin || '*');

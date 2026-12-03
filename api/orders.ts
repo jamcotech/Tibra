@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { neon } from '@neondatabase/serverless';
-import { verifyAdminRequest } from './_lib/adminAuth.ts';
+import { verifyAdminRequest } from './_lib/adminAuth';
 
 export interface OrderItem {
   productId: string;

@@ -10,7 +10,7 @@ import {
   logSecurityEvent,
   parseCookieHeader,
   verifyAdminRequest
-} from './_lib/adminAuth.ts';
+} from './_lib/adminAuth';
 
 const loginAttemptsMap = new Map<string, number[]>();
 
