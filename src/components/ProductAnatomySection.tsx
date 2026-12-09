@@ -86,7 +86,7 @@ export const ProductAnatomySection: React.FC = () => {
                 <span className="text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
                   {isDuoEnabled
                     ? 'Save 35% (Flat Rs. 1,380 OFF)'
-                    : '1 Bottle FREE + Free Delivery'}
+                    : '1 Bottle FREE • Save 35%'}
                 </span>
               </div>
 
@@ -144,7 +144,7 @@ export const ProductAnatomySection: React.FC = () => {
                 <p className="text-[11px] text-botanical-800/80 leading-relaxed max-w-sm mx-auto">
                   {isDuoEnabled
                     ? 'Complete 60-Day continuous botanical joint relief routine. Flat Rs. 1,380 discount on twin pack (Rs. 1,300/bottle).'
-                    : 'Buy 1 bottle of TIBRA NATURALS Pain Relief Oil (30 ML) and get 1 bottle absolutely FREE — complete 60-day joint relief routine with Free Delivery!'}
+                    : 'Buy 1 bottle of TIBRA NATURALS Pain Relief Oil (30 ML) and get 1 bottle absolutely FREE — complete 60-day joint relief routine!'}
                 </p>
               </div>
 

@@ -898,7 +898,7 @@ export const CheckoutPage: React.FC = () => {
                       1 Product Added + 1 Free Gift From TIBRA NATURALS!
                     </h4>
                     <p className="text-[11px] text-botanical-800/85 mt-0.5 leading-snug">
-                      You have added <strong>1 bottle</strong> to your cart, and <strong>1 extra bottle (30 ML)</strong> is included FREE as a gift from our site — Free Delivery included!
+                      You have added <strong>1 bottle</strong> to your cart, and <strong>1 extra bottle (30 ML)</strong> is included FREE as a gift from our site!
                     </p>
                   </div>
                 </div>

@@ -207,7 +207,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
               />
               <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#748C48] text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
                 {selectedTier === 1
-                  ? 'Offer Live: Buy 1 Get 1 Free — Free Delivery'
+                  ? 'Offer Live: Buy 1 Get 1 Free'
                   : selectedTier === 2
                   ? 'Duo Pack (60 ML) — Free Delivery'
                   : 'Family Pack (90 ML) — Free Delivery'}

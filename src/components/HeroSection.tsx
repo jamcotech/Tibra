@@ -213,9 +213,6 @@ export const HeroSection: React.FC<HeroSectionProps> = () => {
                 <span className="text-xs sm:text-sm font-bold tracking-tight">
                   Buy 1 Get 1 Free — Rs. {(pricing.singleBottle.packagePrice || pricing.singleBottle.unitPrice).toLocaleString()}
                 </span>
-                <span className="text-[11px] text-emerald-300 font-semibold">
-                  (Free Delivery)
-                </span>
               </div>
             )}
 
