@@ -41,7 +41,7 @@ const STORAGE_KEYS = {
   PRODUCTS: 'tibra_products_v3',
   AUTH: 'tibra_spree_auth_v1',
   SETTINGS: 'tibra_store_settings_v1',
-  PRICING: 'tibra_pricing_config_v1',
+  PRICING: 'tibra_pricing_config_v2',
   SENDER: 'tibra_sender_settings_v1',
   ADMIN_CREDENTIALS: 'tibra_admin_credentials_v1',
 };
@@ -49,16 +49,16 @@ const STORAGE_KEYS = {
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
   singleBottle: {
     id: 'tibra-natural-joint-oil-30ml',
-    name: 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+    name: 'TIBRA NATURALS Pain Relief Oil (Buy 1 Get 1 Free)',
     sku: 'TN-PRO-030',
     bottleQuantity: 1,
-    unitPrice: 1500,
-    packagePrice: 1500,
-    originalPrice: 1990,
-    deliveryCharges: 200,
-    deliveryFee: 200,
-    isDeliveryIncluded: false,
-    freeDelivery: false,
+    unitPrice: 2600,
+    packagePrice: 2600,
+    originalPrice: 3980,
+    deliveryCharges: 0,
+    deliveryFee: 0,
+    isDeliveryIncluded: true,
+    freeDelivery: true,
     enabled: true,
   },
   twoBottleCombo: {
@@ -72,7 +72,7 @@ export const DEFAULT_PRICING_CONFIG: PricingConfig = {
     deliveryFee: 0,
     isDeliveryIncluded: true,
     freeDelivery: true,
-    enabled: true,
+    enabled: false,
   },
   threeBottleFamily: {
     id: 'tibra-natural-joint-oil-family-pack',
@@ -197,22 +197,27 @@ export function calculateItemPrice(product: Product, quantity: number, explicitP
       regularTotal = pricing.singleBottle.originalPrice;
       unitPrice = pricing.singleBottle.unitPrice;
       isDuoApplied = false;
-    } else if (quantity === 2) {
+    } else if (quantity === 2 && pricing.twoBottleCombo.enabled !== false) {
       total = pricing.twoBottleCombo.packagePrice;
       regularTotal = pricing.twoBottleCombo.originalPrice;
       unitPrice = Math.round(pricing.twoBottleCombo.packagePrice / 2);
       isDuoApplied = true;
-    } else if (quantity === 3) {
+    } else if (quantity === 3 && pricing.threeBottleFamily.enabled !== false) {
       total = pricing.threeBottleFamily.packagePrice;
       regularTotal = pricing.threeBottleFamily.originalPrice;
       unitPrice = Math.round(pricing.threeBottleFamily.packagePrice / 3);
       isDuoApplied = true;
-    } else {
+    } else if (pricing.twoBottleCombo.enabled !== false) {
       const comboUnitPrice = Math.round(pricing.twoBottleCombo.packagePrice / 2);
       total = comboUnitPrice * quantity;
       regularTotal = pricing.singleBottle.originalPrice * quantity;
       unitPrice = comboUnitPrice;
       isDuoApplied = true;
+    } else {
+      total = pricing.singleBottle.unitPrice * quantity;
+      regularTotal = pricing.singleBottle.originalPrice * quantity;
+      unitPrice = pricing.singleBottle.unitPrice;
+      isDuoApplied = false;
     }
   }
 

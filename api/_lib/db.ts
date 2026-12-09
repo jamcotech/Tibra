@@ -23,16 +23,16 @@ interface DatabaseSchema {
 export const DEFAULT_SERVER_PRICING = {
   singleBottle: {
     id: 'tibra-natural-joint-oil-30ml',
-    name: 'TIBRA NATURALS Pain Relief Oil',
+    name: 'TIBRA NATURALS Pain Relief Oil (Buy 1 Get 1 Free)',
     sku: 'TN-PRO-030',
     bottleQuantity: 1,
-    unitPrice: 1500,
-    packagePrice: 1500,
-    originalPrice: 1990,
-    deliveryCharges: 200,
-    isDeliveryIncluded: false,
-    freeDelivery: false,
-    deliveryFee: 200,
+    unitPrice: 2600,
+    packagePrice: 2600,
+    originalPrice: 3980,
+    deliveryCharges: 0,
+    isDeliveryIncluded: true,
+    freeDelivery: true,
+    deliveryFee: 0,
     enabled: true
   },
   twoBottleCombo: {
@@ -46,7 +46,7 @@ export const DEFAULT_SERVER_PRICING = {
     isDeliveryIncluded: true,
     freeDelivery: true,
     deliveryFee: 0,
-    enabled: true
+    enabled: false
   },
   threeBottleFamily: {
     id: 'tibra-natural-joint-oil-family-pack',

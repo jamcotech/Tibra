@@ -9,7 +9,9 @@ import {
   Calculator,
   Save,
   Tag,
-  Truck
+  Truck,
+  Power,
+  Trash2
 } from 'lucide-react';
 import type { Product, PricingConfig } from '../../types/ecommerce';
 import { storeService } from '../../services/storeService';
@@ -65,6 +67,29 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       setSuccessToast('Central pricing and combo packages updated live across catalog, cart, checkout, and PDF slips!');
       setTimeout(() => setSuccessToast(''), 4500);
     }, 200);
+  };
+
+  const handleTogglePackageEnabled = (
+    tierKey: 'singleBottle' | 'twoBottleCombo' | 'threeBottleFamily',
+    nextEnabled: boolean,
+    label: string
+  ) => {
+    const updated: PricingConfig = {
+      ...pricingConfig,
+      [tierKey]: {
+        ...pricingConfig[tierKey],
+        enabled: nextEnabled,
+      },
+    };
+    setPricingConfig(updated);
+    storeService.updatePricingConfig(updated);
+    onRefresh();
+    setSuccessToast(
+      nextEnabled
+        ? `${label} activated and is now visible on the storefront!`
+        : `${label} deactivated and hidden from the storefront.`
+    );
+    setTimeout(() => setSuccessToast(''), 4500);
   };
 
   const openEditModal = (p: Product) => {
@@ -214,15 +239,40 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
 
             {/* PACKAGE 1 — Single Bottle */}
-            <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200 space-y-4 shadow-2xs hover:border-[#748C48]/50 transition">
-              <div className="flex items-center justify-between border-b border-zinc-200/80 pb-2.5">
+            <div className={`p-5 rounded-2xl border space-y-4 shadow-2xs transition ${
+              pricingConfig.singleBottle.enabled === false
+                ? 'bg-zinc-100/80 border-zinc-300 opacity-75'
+                : 'bg-zinc-50/70 border-zinc-200 hover:border-[#748C48]/50'
+            }`}>
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-2.5 flex-wrap">
                 <span className="font-bold text-sm text-[#252E15] flex items-center gap-1.5 font-serif">
                   <Package className="w-4 h-4 text-[#748C48]" />
-                  <span>Package 1 — Single Bottle</span>
+                  <span>Package 1 — Buy 1 Get 1 Free</span>
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-200 text-zinc-700 font-semibold">
-                  {pricingConfig.singleBottle.sku}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePackageEnabled('singleBottle', pricingConfig.singleBottle.enabled === false, 'Package 1')}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 border cursor-pointer transition ${
+                      pricingConfig.singleBottle.enabled === false
+                        ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                        : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" />
+                    <span>{pricingConfig.singleBottle.enabled === false ? 'Activate' : 'Deactivate'}</span>
+                  </button>
+                  {pricingConfig.singleBottle.enabled !== false && (
+                    <button
+                      type="button"
+                      title="Hide / Remove from Storefront"
+                      onClick={() => handleTogglePackageEnabled('singleBottle', false, 'Package 1')}
+                      className="p-1 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer transition"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -357,15 +407,40 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </div>
 
             {/* PACKAGE 2 — Two-Bottle Combo */}
-            <div className="p-5 rounded-2xl bg-zinc-50/70 border border-[#748C48]/40 space-y-4 shadow-2xs hover:border-[#748C48] transition">
-              <div className="flex items-center justify-between border-b border-zinc-200/80 pb-2.5">
+            <div className={`p-5 rounded-2xl border space-y-4 shadow-2xs transition ${
+              pricingConfig.twoBottleCombo.enabled === false
+                ? 'bg-zinc-100/80 border-zinc-300 opacity-75'
+                : 'bg-zinc-50/70 border-[#748C48]/40 hover:border-[#748C48]'
+            }`}>
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-2.5 flex-wrap">
                 <span className="font-bold text-sm text-[#252E15] flex items-center gap-1.5 font-serif">
                   <Tag className="w-4 h-4 text-[#748C48]" />
                   <span>Package 2 — Two-Bottle Combo</span>
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#748C48]/15 text-[#252E15] font-bold">
-                  {pricingConfig.twoBottleCombo.sku}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePackageEnabled('twoBottleCombo', pricingConfig.twoBottleCombo.enabled === false, 'Package 2 (Duo Combo)')}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 border cursor-pointer transition ${
+                      pricingConfig.twoBottleCombo.enabled === false
+                        ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                        : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" />
+                    <span>{pricingConfig.twoBottleCombo.enabled === false ? 'Activate' : 'Deactivate'}</span>
+                  </button>
+                  {pricingConfig.twoBottleCombo.enabled !== false && (
+                    <button
+                      type="button"
+                      title="Hide / Remove from Storefront"
+                      onClick={() => handleTogglePackageEnabled('twoBottleCombo', false, 'Package 2 (Duo Combo)')}
+                      className="p-1 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer transition"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">
@@ -496,15 +571,40 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </div>
 
             {/* PACKAGE 3 — Three-Bottle / Family Pack */}
-            <div className="p-5 rounded-2xl bg-zinc-50/70 border border-zinc-200 space-y-4 shadow-2xs hover:border-[#748C48]/50 transition">
-              <div className="flex items-center justify-between border-b border-zinc-200/80 pb-2.5">
+            <div className={`p-5 rounded-2xl border space-y-4 shadow-2xs transition ${
+              pricingConfig.threeBottleFamily.enabled === false
+                ? 'bg-zinc-100/80 border-zinc-300 opacity-75'
+                : 'bg-zinc-50/70 border-zinc-200 hover:border-[#748C48]/50'
+            }`}>
+              <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-2.5 flex-wrap">
                 <span className="font-bold text-sm text-[#252E15] flex items-center gap-1.5 font-serif">
                   <Package className="w-4 h-4 text-[#748C48]" />
                   <span>Package 3 — 3-Bottle Family Pack</span>
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-200 text-zinc-700 font-semibold">
-                  {pricingConfig.threeBottleFamily.sku}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePackageEnabled('threeBottleFamily', pricingConfig.threeBottleFamily.enabled === false, 'Package 3 (Family Pack)')}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold flex items-center gap-1 border cursor-pointer transition ${
+                      pricingConfig.threeBottleFamily.enabled === false
+                        ? 'bg-emerald-600 text-white border-emerald-600 hover:bg-emerald-700'
+                        : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Power className="w-3 h-3" />
+                    <span>{pricingConfig.threeBottleFamily.enabled === false ? 'Activate' : 'Deactivate'}</span>
+                  </button>
+                  {pricingConfig.threeBottleFamily.enabled !== false && (
+                    <button
+                      type="button"
+                      title="Hide / Remove from Storefront"
+                      onClick={() => handleTogglePackageEnabled('threeBottleFamily', false, 'Package 3 (Family Pack)')}
+                      className="p-1 rounded-lg text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer transition"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-3 text-xs">

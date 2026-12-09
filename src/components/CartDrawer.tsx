@@ -109,6 +109,7 @@ export const CartDrawer: React.FC = () => {
   if (!isCartDrawerOpen) return null;
 
   const showComboOffer =
+    pricing.twoBottleCombo.enabled !== false &&
     cart.length > 0 &&
     !cart.some(
       (i) =>

@@ -175,7 +175,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
     <div className="min-h-screen bg-[#FAF8F5] pt-24 sm:pt-28 pb-20">
       <SeoHead
         title="TIBRA NATURALS Pain Relief Oil | Herbal Massage Oil 30ml Pakistan"
-        description="Buy authentic TIBRA NATURALS Pain Relief Oil (30ml). 100% natural herbal formula with Turmeric, Ginger & Boswellia. Cash on Delivery across Pakistan. Rs. 1,500."
+        description="Buy authentic TIBRA NATURALS Pain Relief Oil (30ml). Offer Live: Buy 1 Get 1 Free at Rs. 2,600 with Free Cash on Delivery across Pakistan."
         canonicalPath="/products/pain-relief-oil/"
         ogType="product"
         schema={[productSchema, breadcrumbSchema]}
@@ -207,7 +207,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
               />
               <span className="absolute top-4 left-4 px-3 py-1 rounded-full bg-[#748C48] text-white text-[11px] font-bold uppercase tracking-wider shadow-xs">
                 {selectedTier === 1
-                  ? '100% Natural Herbal'
+                  ? 'Offer Live: Buy 1 Get 1 Free — Free Delivery'
                   : selectedTier === 2
                   ? 'Duo Pack (60 ML) — Free Delivery'
                   : 'Family Pack (90 ML) — Free Delivery'}
@@ -215,22 +215,40 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
             </div>
 
             {/* Package Selection */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {/* Option 1: Single Bottle */}
+            <div className={`grid grid-cols-1 ${
+              [
+                pricing.singleBottle.enabled !== false,
+                pricing.twoBottleCombo.enabled !== false,
+                pricing.threeBottleFamily.enabled !== false,
+              ].filter(Boolean).length >= 3
+                ? 'sm:grid-cols-3'
+                : [
+                    pricing.singleBottle.enabled !== false,
+                    pricing.twoBottleCombo.enabled !== false,
+                    pricing.threeBottleFamily.enabled !== false,
+                  ].filter(Boolean).length === 2
+                ? 'sm:grid-cols-2'
+                : 'sm:grid-cols-1'
+            } gap-2.5`}>
+              {/* Option 1: Single Bottle / Buy 1 Get 1 Free Offer */}
+              {pricing.singleBottle.enabled !== false && (
               <button
                 type="button"
                 onClick={() => setSelectedTier(1)}
-                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer relative ${
                   selectedTier === 1
                     ? 'border-[#748C48] bg-white ring-2 ring-[#748C48]/20 shadow-xs'
                     : 'border-cream-200 bg-white/50 hover:bg-white'
                 }`}
               >
+                <span className="absolute -top-2 right-2 bg-red-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase">
+                  Offer Live • B1G1
+                </span>
                 <div className="flex items-center gap-2 mb-1.5">
-                  <img src={product.image} alt="Single Bottle 30ml" width={32} height={32} loading="lazy" className="w-8 h-8 object-contain" />
+                  <img src={product.image} alt="Buy 1 Get 1 Free 30ml" width={32} height={32} loading="lazy" className="w-8 h-8 object-contain" />
                   <div>
-                    <p className="text-xs font-bold text-botanical-950">1 Bottle</p>
-                    <span className="text-[10px] text-botanical-500">30 ML</span>
+                    <p className="text-xs font-bold text-botanical-950">Buy 1 Get 1 Free</p>
+                    <span className="text-[10px] text-botanical-500">30 ML + 30 ML Free</span>
                   </div>
                 </div>
                 <div>
@@ -238,8 +256,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                   <p className="text-[10px] text-stone-400 line-through">Rs. {pricing.singleBottle.originalPrice.toLocaleString()}</p>
                 </div>
               </button>
+              )}
 
-              {/* Option 2: Duo Pack */}
+              {/* Option 2: Duo Pack (Hidden when deactivated in Admin) */}
+              {pricing.twoBottleCombo.enabled !== false && (
               <button
                 type="button"
                 onClick={() => setSelectedTier(2)}
@@ -264,8 +284,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                   <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
                 </div>
               </button>
+              )}
 
               {/* Option 3: Family Pack */}
+              {pricing.threeBottleFamily.enabled !== false && (
               <button
                 type="button"
                 onClick={() => setSelectedTier(3)}
@@ -290,6 +312,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                   <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
                 </div>
               </button>
+              )}
             </div>
           </div>
 

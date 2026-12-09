@@ -11,6 +11,7 @@ export const HeroSection: React.FC<HeroSectionProps> = () => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const { addToCart, quickBuyNow, products } = useShop();
   const primaryProduct = products[0] || storeService.getProducts()[0];
+  const pricing = storeService.getPricingConfig();
 
   /* Feather-light GPU-accelerated video playback with 0% CPU overhead, smooth mobile autoplay & accessibility check */
   useEffect(() => {
@@ -201,6 +202,22 @@ export const HeroSection: React.FC<HeroSectionProps> = () => {
                 <span>30 ML Amber Dropper</span>
               </div>
             </div>
+
+            {/* Live Offer Banner */}
+            {pricing.singleBottle.enabled !== false && (
+              <div className="hero-t3 mb-4 inline-flex flex-wrap items-center gap-2 px-3.5 py-2 rounded-2xl bg-[#252E15] text-white border border-[#748C48]/50 shadow-sm">
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#748C48] text-white text-[10px] font-bold uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse" />
+                  Offer Live
+                </span>
+                <span className="text-xs sm:text-sm font-bold tracking-tight">
+                  Buy 1 Get 1 Free — Rs. {(pricing.singleBottle.packagePrice || pricing.singleBottle.unitPrice).toLocaleString()}
+                </span>
+                <span className="text-[11px] text-emerald-300 font-semibold">
+                  (Free Delivery)
+                </span>
+              </div>
+            )}
 
             {/* CTAs: Sleek & Compact Side-by-Side Pill Buttons */}
             <div className="hero-t4 flex flex-row items-center gap-2 sm:gap-3 mb-4 w-full sm:w-auto">
