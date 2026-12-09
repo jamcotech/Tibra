@@ -518,11 +518,11 @@ export const CheckoutPage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-1.5">
                         <CreditCard className="w-3.5 h-3.5 text-botanical-700 shrink-0" />
                         <span className="font-bold text-xs text-botanical-950">Direct Bank / Easypaisa</span>
-                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-600 text-white">
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-[#748C48] text-white">
                           Up to 10% OFF
                         </span>
                       </div>
-                      <p className="text-[10px] text-emerald-800 font-semibold mt-0.5">
+                      <p className="text-[10px] text-[#5D7336] font-semibold mt-0.5">
                         Full Amount (10% OFF) or Half Amount (5% OFF)!
                       </p>
                     </div>
@@ -531,17 +531,17 @@ export const CheckoutPage: React.FC = () => {
 
                 {/* Direct Transfer Account & Screenshot Upload Panel */}
                 {formData.paymentMethod === 'Direct Transfer' && (
-                  <div className="mt-3 p-3.5 sm:p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
-                        <Sparkles className="w-4 h-4 text-emerald-600" />
+                  <div className="mt-3 p-3.5 sm:p-4 rounded-2xl bg-[#748C48]/5 border border-[#748C48]/30 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#748C48]/20">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-botanical-950">
+                        <Sparkles className="w-4 h-4 text-[#748C48]" />
                         <span>
                           {paymentPlan === 'full'
                             ? 'Direct Transfer (Full) — 10% Discount Applied!'
                             : 'Direct Transfer (Half) — 5% Discount Applied!'}
                         </span>
                       </div>
-                      <span className="text-xs font-mono font-bold text-emerald-800 bg-white px-2.5 py-0.5 rounded-full border border-emerald-300">
+                      <span className="text-xs font-mono font-bold text-[#5D7336] bg-white px-2.5 py-0.5 rounded-full border border-[#748C48]/40">
                         Send Now: Rs. {amountToTransferNow.toLocaleString()} (Saved Rs. {directTransferDiscount.toLocaleString()})
                       </span>
                     </div>
@@ -555,45 +555,63 @@ export const CheckoutPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setPaymentPlan('full')}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                             paymentPlan === 'full'
-                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
-                              : 'bg-white text-botanical-900 border-cream-300 hover:border-emerald-400'
+                              ? 'bg-[#748C48] text-white border-[#748C48] shadow-sm'
+                              : 'bg-white text-botanical-900 border-cream-300 hover:border-[#748C48]/60'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-bold">Pay Full Amount</span>
-                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                              paymentPlan === 'full' ? 'bg-white text-emerald-800' : 'bg-emerald-100 text-emerald-800'
-                            }`}>
-                              10% OFF
-                            </span>
+                          <span
+                            className={`mt-0.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentPlan === 'full' ? 'border-white bg-white' : 'border-botanical-400 bg-white'
+                            }`}
+                          >
+                            {paymentPlan === 'full' && <span className="w-1.5 h-1.5 rounded-full bg-[#748C48]" />}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold">Pay Full Amount</span>
+                              <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                paymentPlan === 'full' ? 'bg-white text-[#5D7336]' : 'bg-[#748C48]/15 text-[#5D7336]'
+                              }`}>
+                                10% OFF
+                              </span>
+                            </div>
+                            <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'full' ? 'text-white/90' : 'text-botanical-600'}`}>
+                              Transfer Rs. {fullPlanTotal.toLocaleString()} now • Rs. 0 on delivery
+                            </p>
                           </div>
-                          <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'full' ? 'text-emerald-100' : 'text-botanical-600'}`}>
-                            Transfer Rs. {fullPlanTotal.toLocaleString()} now • Rs. 0 on delivery
-                          </p>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setPaymentPlan('half')}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
                             paymentPlan === 'half'
-                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
-                              : 'bg-white text-botanical-900 border-cream-300 hover:border-emerald-400'
+                              ? 'bg-[#748C48] text-white border-[#748C48] shadow-sm'
+                              : 'bg-white text-botanical-900 border-cream-300 hover:border-[#748C48]/60'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="text-xs font-bold">Send Half Amount</span>
-                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
-                              paymentPlan === 'half' ? 'bg-white text-emerald-800' : 'bg-amber-100 text-amber-800'
-                            }`}>
-                              5% OFF
-                            </span>
+                          <span
+                            className={`mt-0.5 w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                              paymentPlan === 'half' ? 'border-white bg-white' : 'border-botanical-400 bg-white'
+                            }`}
+                          >
+                            {paymentPlan === 'half' && <span className="w-1.5 h-1.5 rounded-full bg-[#748C48]" />}
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold">Send Half Amount</span>
+                              <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                                paymentPlan === 'half' ? 'bg-white text-[#5D7336]' : 'bg-amber-100 text-amber-800'
+                              }`}>
+                                5% OFF
+                              </span>
+                            </div>
+                            <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'half' ? 'text-white/90' : 'text-botanical-600'}`}>
+                              Send Rs. {halfPlanAdvance.toLocaleString()} now • Rs. {halfPlanRemaining.toLocaleString()} COD
+                            </p>
                           </div>
-                          <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'half' ? 'text-emerald-100' : 'text-botanical-600'}`}>
-                            Send Rs. {halfPlanAdvance.toLocaleString()} now • Rs. {halfPlanRemaining.toLocaleString()} COD
-                          </p>
                         </button>
                       </div>
                     </div>
@@ -609,10 +627,17 @@ export const CheckoutPage: React.FC = () => {
                         onClick={() => setPaymentChannel('Easypaisa')}
                         className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                           paymentChannel === 'Easypaisa'
-                            ? 'bg-[#00A859] text-white border-[#00A859] shadow-sm'
-                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#00A859]/50'
+                            ? 'bg-[#748C48] text-white border-[#748C48] shadow-sm'
+                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#748C48]/60'
                         }`}
                       >
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            paymentChannel === 'Easypaisa' ? 'border-white bg-white' : 'border-botanical-400 bg-white'
+                          }`}
+                        >
+                          {paymentChannel === 'Easypaisa' && <span className="w-1.5 h-1.5 rounded-full bg-[#748C48]" />}
+                        </span>
                         <Smartphone className="w-4 h-4 shrink-0" />
                         <span>Easypaisa</span>
                       </button>
@@ -622,10 +647,17 @@ export const CheckoutPage: React.FC = () => {
                         onClick={() => setPaymentChannel('Faysal Bank')}
                         className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                           paymentChannel === 'Faysal Bank'
-                            ? 'bg-[#00529B] text-white border-[#00529B] shadow-sm'
-                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#00529B]/50'
+                            ? 'bg-[#748C48] text-white border-[#748C48] shadow-sm'
+                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#748C48]/60'
                         }`}
                       >
+                        <span
+                          className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            paymentChannel === 'Faysal Bank' ? 'border-white bg-white' : 'border-botanical-400 bg-white'
+                          }`}
+                        >
+                          {paymentChannel === 'Faysal Bank' && <span className="w-1.5 h-1.5 rounded-full bg-[#748C48]" />}
+                        </span>
                         <Landmark className="w-4 h-4 shrink-0" />
                         <span>Faysal Bank</span>
                       </button>
@@ -633,9 +665,9 @@ export const CheckoutPage: React.FC = () => {
 
                     {/* Selected Account Details Card */}
                     {paymentChannel === 'Easypaisa' ? (
-                      <div className="p-3 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-3">
+                      <div className="p-3 rounded-xl bg-white border border-[#748C48]/30 flex items-center justify-between gap-3">
                         <div className="space-y-0.5 text-xs">
-                          <div className="flex items-center gap-1.5 font-bold text-[#00A859]">
+                          <div className="flex items-center gap-1.5 font-bold text-[#5D7336]">
                             <Smartphone className="w-3.5 h-3.5" />
                             <span>Easypaisa Account</span>
                           </div>
@@ -649,16 +681,16 @@ export const CheckoutPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleCopyAccountNumber('03337221552')}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-[#748C48]/10 hover:bg-[#748C48]/20 text-[#5D7336] border border-[#748C48]/30 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                         >
                           {copiedAccount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{copiedAccount ? 'Copied' : 'Copy'}</span>
                         </button>
                       </div>
                     ) : (
-                      <div className="p-3 rounded-xl bg-white border border-blue-200 flex items-center justify-between gap-3">
+                      <div className="p-3 rounded-xl bg-white border border-[#748C48]/30 flex items-center justify-between gap-3">
                         <div className="space-y-0.5 text-xs">
-                          <div className="flex items-center gap-1.5 font-bold text-[#00529B]">
+                          <div className="flex items-center gap-1.5 font-bold text-[#5D7336]">
                             <Landmark className="w-3.5 h-3.5" />
                             <span>Faysal Bank Account</span>
                           </div>
@@ -672,7 +704,7 @@ export const CheckoutPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => handleCopyAccountNumber('3516390000005787')}
-                          className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg bg-[#748C48]/10 hover:bg-[#748C48]/20 text-[#5D7336] border border-[#748C48]/30 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
                         >
                           {copiedAccount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                           <span>{copiedAccount ? 'Copied' : 'Copy'}</span>
@@ -689,8 +721,8 @@ export const CheckoutPage: React.FC = () => {
                       </label>
 
                       {!paymentScreenshot ? (
-                        <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-white hover:bg-emerald-50/40 transition cursor-pointer text-center">
-                          <Upload className="w-5 h-5 text-emerald-600 mb-1" />
+                        <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-[#748C48]/50 bg-white hover:bg-[#748C48]/5 transition cursor-pointer text-center">
+                          <Upload className="w-5 h-5 text-[#748C48] mb-1" />
                           <span className="text-xs font-bold text-botanical-900">
                             {isConvertingWebp ? 'Converting screenshot to WebP...' : 'Tap to Upload Payment Screenshot'}
                           </span>
@@ -705,7 +737,7 @@ export const CheckoutPage: React.FC = () => {
                           />
                         </label>
                       ) : (
-                        <div className="p-2.5 rounded-xl bg-white border border-emerald-300 flex items-center justify-between gap-3">
+                        <div className="p-2.5 rounded-xl bg-white border border-[#748C48]/40 flex items-center justify-between gap-3">
                           <div className="flex items-center gap-3 min-w-0">
                             <img
                               src={paymentScreenshot}
@@ -713,7 +745,7 @@ export const CheckoutPage: React.FC = () => {
                               className="w-14 h-14 rounded-lg object-cover border border-cream-200 shrink-0"
                             />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1 text-xs font-bold text-emerald-800">
+                              <div className="flex items-center gap-1 text-xs font-bold text-[#5D7336]">
                                 <ImageIcon className="w-3.5 h-3.5 shrink-0" />
                                 <span className="truncate">Receipt Attached (WebP)</span>
                               </div>
