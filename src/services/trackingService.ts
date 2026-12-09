@@ -148,7 +148,7 @@ export const trackingService = {
               trackingNumber: found.trackingNumber || 'PENDING',
               trackingUrl: '',
               lastSyncAt: new Date().toLocaleTimeString(),
-              originCity: 'Lahore',
+              originCity: 'Karachi',
               destinationCity: found.city
             } : undefined,
             events: [
