@@ -37,6 +37,7 @@ export interface OrderRecord {
   paymentStatus: string;
   paymentReference?: string;
   paymentChannel?: string;
+  paymentPlan?: 'full' | 'half';
   paymentScreenshot?: string;
   amountPaid?: number;
   items: OrderItem[];
@@ -276,6 +277,7 @@ async function getPgClient() {
       // Safe additive column migration
       await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS whatsapp_retry_count INTEGER DEFAULT 0;`;
       await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS payment_channel VARCHAR(64);`;
+      await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS payment_plan VARCHAR(32);`;
       await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS payment_screenshot TEXT;`;
 
       // Atomic yearly sequential order counter table
@@ -463,6 +465,7 @@ export function rowToOrder(row: any): OrderRecord {
     paymentStatus: row.payment_status,
     paymentReference: row.payment_reference || undefined,
     paymentChannel: row.payment_channel || undefined,
+    paymentPlan: row.payment_plan === 'half' ? 'half' : (row.payment_plan === 'full' ? 'full' : undefined),
     paymentScreenshot: row.payment_screenshot || undefined,
     amountPaid: Number(row.amount_paid || 0),
     items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items || []),
@@ -1067,10 +1070,16 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
         }
 
         const paymentMethod = body.paymentMethod === 'Direct Transfer' ? 'Direct Transfer' : 'COD';
+        const paymentPlan: 'full' | 'half' | null = paymentMethod === 'Direct Transfer'
+          ? (body.paymentPlan === 'half' ? 'half' : 'full')
+          : null;
         const serverShippingFee = serverSubtotal >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
         const serverTax = 0;
         const preDiscountTotal = serverSubtotal + serverShippingFee + serverTax;
-        const serverDiscount = paymentMethod === 'Direct Transfer' ? Math.round(preDiscountTotal * 0.10) : 0;
+        const discountRate = paymentMethod === 'Direct Transfer'
+          ? (paymentPlan === 'half' ? 0.05 : 0.10)
+          : 0;
+        const serverDiscount = Math.round(preDiscountTotal * discountRate);
         const serverTotal = Math.max(0, preDiscountTotal - serverDiscount);
 
         // 3. Atomic stock check & reservation (strict rejection ONLY when inventory is reconciled)
@@ -1142,7 +1151,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
             INSERT INTO tibra_orders (
               id, order_number, tracking_access_token, date,
               customer_name, customer_phone, alternate_phone, customer_email,
-              shipping_address, city, payment_method, payment_status, payment_reference, payment_channel, payment_screenshot, amount_paid,
+              shipping_address, city, payment_method, payment_status, payment_reference, payment_channel, payment_plan, payment_screenshot, amount_paid,
               items, subtotal, shipping_fee, discount, tax, total, status,
               delivery_courier, tracking_number, notes, admin_notes,
               marketing_attribution, self_reported_source, reorder_token_used,
@@ -1155,7 +1164,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
               ${id}, ${orderNumber}, ${body.trackingAccessToken || null}, ${dateFormatted},
               ${customerName}, ${customerPhone}, ${sanitizeText(body.alternatePhone, 32) || null}, ${sanitizeText(body.customerEmail, 255) || null},
               ${shippingAddress}, ${city}, ${paymentMethod},
-              ${paymentStatus}, ${sanitizeText(body.paymentReference, 100) || null}, ${paymentChannel}, ${paymentScreenshot}, ${amountPaid},
+              ${paymentStatus}, ${sanitizeText(body.paymentReference, 100) || null}, ${paymentChannel}, ${paymentPlan}, ${paymentScreenshot}, ${amountPaid},
               ${JSON.stringify(trustedItems)}::jsonb, ${serverSubtotal}, ${serverShippingFee}, ${serverDiscount},
               ${serverTax}, ${serverTotal}, 'pending', null,
               null, ${sanitizeText(body.notes, 500) || null}, null,

@@ -198,6 +198,7 @@ export interface Order {
   paymentMethod: 'COD' | 'Direct Transfer' | 'Online';
   paymentStatus: 'pending' | 'paid';
   paymentChannel?: string;
+  paymentPlan?: 'full' | 'half';
   paymentScreenshot?: string;
   items: OrderItem[];
   subtotal: number;

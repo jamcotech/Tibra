@@ -2295,16 +2295,29 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                         </div>
                       </>
                     ) : detailOrder.paymentMethod === 'Direct Transfer' ? (
-                      <>
-                        <div className="flex justify-between items-center text-amber-700 font-medium">
-                          <span>Awaiting Bank Verification:</span>
-                          <span className="font-mono font-bold">Rs. {detailOrder.total.toLocaleString()}</span>
-                        </div>
-                        <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
-                          <span>Doorstep COD Collection</span>
-                          <span className="text-amber-800 text-base font-mono">Rs. 0 (Prepaid Order Pending)</span>
-                        </div>
-                      </>
+                      (() => {
+                        const isHalfPlan = detailOrder.paymentPlan === 'half';
+                        const expectedAdvance = isHalfPlan ? Math.round(detailOrder.total / 2) : detailOrder.total;
+                        const remainingCod = isHalfPlan ? Math.max(0, detailOrder.total - expectedAdvance) : 0;
+                        return (
+                          <>
+                            <div className="flex justify-between items-center text-amber-700 font-medium">
+                              <span>
+                                Awaiting {isHalfPlan ? 'Half Advance (5% OFF)' : 'Full Advance (10% OFF)'} Verification:
+                              </span>
+                              <span className="font-mono font-bold">Rs. {expectedAdvance.toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                              <span>Doorstep COD Collection</span>
+                              <span className="text-amber-800 text-base font-mono">
+                                {isHalfPlan
+                                  ? `Rs. ${remainingCod.toLocaleString()} (Remaining 50% COD)`
+                                  : 'Rs. 0 (Prepaid Order Pending)'}
+                              </span>
+                            </div>
+                          </>
+                        );
+                      })()
                     ) : (
                       <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
                         <span>Doorstep COD Collection</span>
@@ -2325,6 +2338,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     <span>
                       Direct Transfer Verification
                       {detailOrder.paymentChannel ? ` (${detailOrder.paymentChannel})` : ''}
+                      {detailOrder.paymentPlan === 'half' ? ' — Half Advance (5% OFF)' : ' — Full Advance (10% OFF)'}
                     </span>
                   </div>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
@@ -2389,7 +2403,12 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     </label>
                     <input
                       type="number"
-                      value={bankAmountReceived || detailOrder.total}
+                      value={
+                        bankAmountReceived ||
+                        (detailOrder.paymentPlan === 'half'
+                          ? Math.round(detailOrder.total / 2)
+                          : detailOrder.total)
+                      }
                       onChange={(e) => setBankAmountReceived(Number(e.target.value))}
                       className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
                     />

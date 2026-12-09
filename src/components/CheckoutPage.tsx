@@ -89,8 +89,9 @@ export const CheckoutPage: React.FC = () => {
   const [retryAttempts, setRetryAttempts] = useState(0);
   const [whatsappConsent, setWhatsappConsent] = useState(true);
 
-  // Direct Transfer state (Easypaisa / Faysal Bank + 10% Discount + Auto-WebP Screenshot)
+  // Direct Transfer state (Easypaisa / Faysal Bank + Full 10% / Half 5% Discount + Auto-WebP Screenshot)
   const [paymentChannel, setPaymentChannel] = useState<'Easypaisa' | 'Faysal Bank'>('Easypaisa');
+  const [paymentPlan, setPaymentPlan] = useState<'full' | 'half'>('full');
   const [paymentScreenshot, setPaymentScreenshot] = useState<string>('');
   const [paymentReference, setPaymentReference] = useState<string>('');
   const [isConvertingWebp, setIsConvertingWebp] = useState<boolean>(false);
@@ -161,10 +162,25 @@ export const CheckoutPage: React.FC = () => {
   const cartSummary = calculateCartTotal(cart);
   const shippingFee = cartSummary.shippingFee;
   const preDiscountTotal = cartSummary.grandTotal;
-  const directTransferDiscount = formData.paymentMethod === 'Direct Transfer'
-    ? Math.round(preDiscountTotal * 0.10)
+  const discountRate = formData.paymentMethod === 'Direct Transfer'
+    ? (paymentPlan === 'half' ? 0.05 : 0.10)
     : 0;
+  const directTransferDiscount = Math.round(preDiscountTotal * discountRate);
   const total = Math.max(0, preDiscountTotal - directTransferDiscount);
+  const amountToTransferNow = formData.paymentMethod === 'Direct Transfer'
+    ? (paymentPlan === 'half' ? Math.round(total / 2) : total)
+    : 0;
+  const remainingCodAmount = formData.paymentMethod === 'Direct Transfer' && paymentPlan === 'half'
+    ? Math.max(0, total - amountToTransferNow)
+    : 0;
+
+  // Preview numbers for both plans
+  const fullPlanDiscount = Math.round(preDiscountTotal * 0.10);
+  const fullPlanTotal = Math.max(0, preDiscountTotal - fullPlanDiscount);
+  const halfPlanDiscount = Math.round(preDiscountTotal * 0.05);
+  const halfPlanTotal = Math.max(0, preDiscountTotal - halfPlanDiscount);
+  const halfPlanAdvance = Math.round(halfPlanTotal / 2);
+  const halfPlanRemaining = Math.max(0, halfPlanTotal - halfPlanAdvance);
 
   useEffect(() => {
     if (cart.length > 0) {
@@ -215,6 +231,7 @@ export const CheckoutPage: React.FC = () => {
         city: formData.city,
         paymentMethod: formData.paymentMethod,
         paymentChannel: formData.paymentMethod === 'Direct Transfer' ? paymentChannel : undefined,
+        paymentPlan: formData.paymentMethod === 'Direct Transfer' ? paymentPlan : undefined,
         paymentScreenshot: formData.paymentMethod === 'Direct Transfer' ? (paymentScreenshot || undefined) : undefined,
         paymentReference: formData.paymentMethod === 'Direct Transfer' ? (paymentReference.trim() || undefined) : undefined,
         paymentStatus: 'pending',
@@ -502,11 +519,11 @@ export const CheckoutPage: React.FC = () => {
                         <CreditCard className="w-3.5 h-3.5 text-botanical-700 shrink-0" />
                         <span className="font-bold text-xs text-botanical-950">Direct Bank / Easypaisa</span>
                         <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-600 text-white">
-                          10% Extra OFF
+                          Up to 10% OFF
                         </span>
                       </div>
                       <p className="text-[10px] text-emerald-800 font-semibold mt-0.5">
-                        Direct Transfer — Get 10% More Discount on final payment!
+                        Full Amount (10% OFF) or Half Amount (5% OFF)!
                       </p>
                     </div>
                   </label>
@@ -518,14 +535,74 @@ export const CheckoutPage: React.FC = () => {
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
                         <Sparkles className="w-4 h-4 text-emerald-600" />
-                        <span>Direct Transfer — 10% Extra Discount Applied!</span>
+                        <span>
+                          {paymentPlan === 'full'
+                            ? 'Direct Transfer (Full) — 10% Discount Applied!'
+                            : 'Direct Transfer (Half) — 5% Discount Applied!'}
+                        </span>
                       </div>
                       <span className="text-xs font-mono font-bold text-emerald-800 bg-white px-2.5 py-0.5 rounded-full border border-emerald-300">
-                        Payable: Rs. {total.toLocaleString()} (Saved Rs. {directTransferDiscount.toLocaleString()})
+                        Send Now: Rs. {amountToTransferNow.toLocaleString()} (Saved Rs. {directTransferDiscount.toLocaleString()})
                       </span>
                     </div>
 
-                    {/* Sub-method Tabs: Easypaisa vs Faysal Bank */}
+                    {/* Step 1: Choose Transfer Plan (Full 10% OFF vs Half 5% OFF) */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-botanical-900">
+                        1. Choose Payment Plan
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setPaymentPlan('full')}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            paymentPlan === 'full'
+                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                              : 'bg-white text-botanical-900 border-cream-300 hover:border-emerald-400'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold">Pay Full Amount</span>
+                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                              paymentPlan === 'full' ? 'bg-white text-emerald-800' : 'bg-emerald-100 text-emerald-800'
+                            }`}>
+                              10% OFF
+                            </span>
+                          </div>
+                          <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'full' ? 'text-emerald-100' : 'text-botanical-600'}`}>
+                            Transfer Rs. {fullPlanTotal.toLocaleString()} now • Rs. 0 on delivery
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPaymentPlan('half')}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            paymentPlan === 'half'
+                              ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm'
+                              : 'bg-white text-botanical-900 border-cream-300 hover:border-emerald-400'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="text-xs font-bold">Send Half Amount</span>
+                            <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase ${
+                              paymentPlan === 'half' ? 'bg-white text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            }`}>
+                              5% OFF
+                            </span>
+                          </div>
+                          <p className={`text-[10px] mt-1 font-medium ${paymentPlan === 'half' ? 'text-emerald-100' : 'text-botanical-600'}`}>
+                            Send Rs. {halfPlanAdvance.toLocaleString()} now • Rs. {halfPlanRemaining.toLocaleString()} COD
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Step 2: Sub-method Tabs: Easypaisa vs Faysal Bank */}
+                    <div className="space-y-1.5">
+                      <label className="block text-[10px] font-bold uppercase tracking-wider text-botanical-900">
+                        2. Select Account (Easypaisa or Faysal Bank)
+                      </label>
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
@@ -602,6 +679,7 @@ export const CheckoutPage: React.FC = () => {
                         </button>
                       </div>
                     )}
+                    </div>
 
                     {/* Payment Screenshot Upload (Auto-Converted to WebP) */}
                     <div className="space-y-2">
@@ -617,7 +695,7 @@ export const CheckoutPage: React.FC = () => {
                             {isConvertingWebp ? 'Converting screenshot to WebP...' : 'Tap to Upload Payment Screenshot'}
                           </span>
                           <span className="text-[10px] text-botanical-500 mt-0.5">
-                            Transfer Rs. {total.toLocaleString()} to {paymentChannel} and attach receipt
+                            Transfer Rs. {amountToTransferNow.toLocaleString()} to {paymentChannel} and attach receipt
                           </span>
                           <input
                             type="file"
@@ -942,16 +1020,28 @@ export const CheckoutPage: React.FC = () => {
               )}
               {directTransferDiscount > 0 && (
                 <div className="flex justify-between text-emerald-800 font-bold text-[11px] bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-300">
-                  <span>Direct Transfer Bonus (10% OFF)</span>
+                  <span>Direct Transfer Bonus ({paymentPlan === 'half' ? '5% OFF' : '10% OFF'})</span>
                   <span className="font-mono">- Rs. {directTransferDiscount.toLocaleString()}</span>
                 </div>
               )}
               <div className="pt-2 border-t border-cream-200 flex justify-between items-center text-xs sm:text-sm font-serif font-bold text-botanical-950">
-                <span>Total Amount Due</span>
+                <span>{formData.paymentMethod === 'Direct Transfer' && paymentPlan === 'half' ? 'Discounted Order Total' : 'Total Amount Due'}</span>
                 <span className="text-sm sm:text-base text-botanical-950 font-sans font-bold">
                   Rs. {total.toLocaleString()}
                 </span>
               </div>
+              {formData.paymentMethod === 'Direct Transfer' && paymentPlan === 'half' && (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 space-y-1 text-[11px]">
+                  <div className="flex justify-between font-bold text-emerald-800">
+                    <span>Transfer Half Now (50%):</span>
+                    <span className="font-mono">Rs. {amountToTransferNow.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-amber-900">
+                    <span>Pay on Delivery (COD):</span>
+                    <span className="font-mono">Rs. {remainingCodAmount.toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="p-4 rounded-2xl bg-cream-50/80 border border-cream-200 space-y-2 text-[11px] text-botanical-700">
