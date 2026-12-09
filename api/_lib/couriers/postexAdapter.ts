@@ -42,6 +42,13 @@ export class PostexAdapter implements CourierAdapter {
     }
 
     try {
+      const codAmount =
+        order.paymentMethod === 'COD'
+          ? order.total
+          : order.paymentMethod === 'Direct Transfer' && order.paymentPlan === 'half'
+            ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+            : 0;
+
       const response = await fetch('https://api.postex.pk/services/integration/api/order/v1/create-order', {
         method: 'POST',
         headers: {
@@ -54,7 +61,7 @@ export class PostexAdapter implements CourierAdapter {
           customerPhone: order.customerPhone,
           deliveryAddress: order.shippingAddress,
           invoiceDivision: 1,
-          invoicePayment: order.paymentMethod === 'COD' ? order.total : 0,
+          invoicePayment: codAmount,
           items: order.items.reduce((s, i) => s + i.quantity, 0),
           orderDetail: `TIBRA NATURALS - ${order.orderNumber}`,
           orderRefNumber: order.orderNumber,
@@ -63,11 +70,18 @@ export class PostexAdapter implements CourierAdapter {
         })
       });
 
+      const data = (await response.json().catch(() => ({}))) as any;
       if (!response.ok) {
-        throw new Error(`PostEx API HTTP ${response.status}`);
+        throw new Error(data?.statusMessage || data?.message || `PostEx API HTTP ${response.status}`);
       }
-      const data = (await response.json()) as any;
-      const trackingNumber = data.distrCode || data.trackingNumber || data.statusCode;
+      const trackingNumber =
+        data?.dist?.trackingNumber ||
+        data?.trackingNumber ||
+        data?.distrCode ||
+        '';
+      if (!trackingNumber) {
+        throw new Error(data?.statusMessage || data?.message || 'PostEx did not return a tracking number');
+      }
       return {
         success: true,
         trackingNumber,
@@ -118,27 +132,29 @@ export class PostexAdapter implements CourierAdapter {
       });
       if (!response.ok) throw new Error(`PostEx Track API HTTP ${response.status}`);
       const data = (await response.json()) as any;
-      const statusText = data.distrStatus || data.orderStatus || 'In-Transit';
+      const dist = data?.dist || data || {};
+      const statusText = dist.transactionStatus || dist.distrStatus || dist.orderStatus || 'In-Transit';
       const normalized = this.normalizeStatus(statusText);
 
-      const events: TrackingEventRecord[] = (data.transactionStatusHistory || []).map((h: any, idx: number) => ({
+      const rawHistory = dist.transactionStatusHistory || data?.transactionStatusHistory || [];
+      const events: TrackingEventRecord[] = rawHistory.map((h: any, idx: number) => ({
         id: `pex-${idx}-${Date.now()}`,
         orderId: orderId || '',
-        status: this.normalizeStatus(h.status),
-        title: h.status || 'Courier Activity',
-        description: h.message || h.status || 'Status update from PostEx',
-        location: h.cityName || 'PostEx Hub',
-        timestamp: formatPKTDateTime(h.transactionDatetime),
+        status: this.normalizeStatus(h.status || h.transactionStatusMessage),
+        title: h.status || h.transactionStatusMessage || 'Courier Activity',
+        description: h.message || h.status || h.transactionStatusMessage || 'Status update from PostEx',
+        location: h.cityName || dist.cityName || 'PostEx Hub',
+        timestamp: formatPKTDateTime(h.transactionDatetime || h.updatedAt),
         source: 'courier_api',
         courierCode: 'PostEx',
-        rawStatus: h.status
+        rawStatus: h.status || h.transactionStatusMessage
       }));
 
       return {
         success: true,
         status: normalized,
         rawStatus: statusText,
-        location: data.cityName || 'PostEx Hub',
+        location: dist.cityName || 'PostEx Hub',
         courierStatusText: statusText,
         events,
         lastSyncAt: nowPkt

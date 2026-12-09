@@ -352,6 +352,8 @@ export interface OrderRecord {
   city: string;
   postalCode?: string;
   paymentMethod: 'COD' | 'Direct Transfer' | 'Online';
+  paymentChannel?: string;
+  paymentPlan?: 'full' | 'half';
   paymentStatus: 'pending' | 'paid';
   items: OrderItemRecord[];
   subtotal: number;
