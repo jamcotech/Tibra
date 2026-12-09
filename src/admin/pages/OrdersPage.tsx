@@ -27,7 +27,8 @@ import {
   HelpCircle,
   Compass,
   Sparkles,
-  CreditCard
+  CreditCard,
+  Trash2
 } from 'lucide-react';
 import type { Order, OrderStatus } from '../../types/ecommerce';
 import { storeService, canTransitionStatus, cleanStatusHistory } from '../../services/storeService';
@@ -438,11 +439,20 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     }
   };
 
-  const handleDeleteOrder = (orderId: string) => {
-    if (window.confirm('Are you sure you want to permanently delete this order record?')) {
-      storeService.deleteOrder(orderId);
-      closeModal();
+  const handleDeleteOrder = async (orderId: string, orderNumberLabel?: string) => {
+    const label = orderNumberLabel ? ` ${orderNumberLabel}` : '';
+    if (window.confirm(`Are you sure you want to permanently delete order${label}? This cannot be undone.`)) {
+      const res = await storeService.deleteOrder(orderId);
+      if (detailOrder?.id === orderId) {
+        closeModal();
+      }
       onRefresh();
+      loadPaginatedFromServer(currentPage);
+      if (res.success) {
+        showFeedback(`Order${label} deleted permanently.`);
+      } else {
+        showFeedback(res.error || 'Deleted locally, but failed to remove from server.', 'error');
+      }
     }
   };
 
@@ -1740,18 +1750,18 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                       <td className="py-4 px-4 text-right">
                         <div className="flex items-center justify-end gap-2">
                           <button
-                            onClick={() => handlePrintSlip(order)}
-                            title="Print Order Slip"
-                            className="p-2 rounded-xl bg-zinc-100 hover:bg-[#748C48] text-zinc-700 hover:text-white transition cursor-pointer shadow-2xs"
-                          >
-                            <Printer className="w-4 h-4" />
-                          </button>
-
-                          <button
                             onClick={() => openModal(order)}
                             className="px-3 py-1.5 rounded-xl bg-[#748C48] hover:bg-[#5F7339] text-white text-xs font-semibold transition cursor-pointer shadow-2xs"
                           >
                             Manage
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteOrder(order.id, order.orderNumber)}
+                            title="Delete Order"
+                            className="p-2 rounded-xl bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 transition cursor-pointer shadow-2xs"
+                          >
+                            <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </td>

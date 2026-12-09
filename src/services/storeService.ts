@@ -1569,11 +1569,28 @@ export const storeService = {
     this.updateOrderStatusWithAudit(orderId, status, courier, tracking);
   },
 
-  deleteOrder(orderId: string): void {
+  async deleteOrder(orderId: string): Promise<{ success: boolean; error?: string }> {
     const orders = this.getOrders().filter(o => o.id !== orderId);
     localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
     window.dispatchEvent(new Event('tibra_orders_updated'));
     window.dispatchEvent(new Event('purefix_orders_updated'));
+
+    if (typeof fetch === 'function') {
+      try {
+        const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
+          method: 'DELETE',
+          credentials: 'include',
+          headers: getAdminAuthHeaders()
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok && res.status !== 404) {
+          return { success: false, error: data?.error || `Failed to delete order (HTTP ${res.status})` };
+        }
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Network error deleting order' };
+      }
+    }
+    return { success: true };
   },
 
   // INVENTORY

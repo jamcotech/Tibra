@@ -689,7 +689,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
   return async function handler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-CSRF-Token');
 
     if (req.method === 'OPTIONS') {
@@ -1430,6 +1430,27 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
           success: true,
           order: rowToOrder(updateResult[0]),
           storageEngine: 'postgresql_neon'
+        });
+      }
+
+      if (req.method === 'DELETE') {
+        const auth = await verifyAdminRequest(req, { overrideSecret: deps.adminSessionSecret || undefined, sql });
+        if (!auth.ok) {
+          return res.status(auth.status || 401).json({ success: false, error: auth.error });
+        }
+        const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+        const orderId = String(query.id || body.id || body.orderId || '').trim();
+        if (!orderId) {
+          return res.status(400).json({ success: false, error: 'Order ID is required' });
+        }
+        const deleted = await sql`DELETE FROM tibra_orders WHERE id = ${orderId} RETURNING id, order_number;`;
+        if (!deleted || deleted.length === 0) {
+          return res.status(404).json({ success: false, error: 'Order not found' });
+        }
+        return res.status(200).json({
+          success: true,
+          deletedId: deleted[0].id,
+          orderNumber: deleted[0].order_number
         });
       }
 
