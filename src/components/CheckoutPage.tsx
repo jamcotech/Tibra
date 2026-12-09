@@ -878,9 +878,9 @@ export const CheckoutPage: React.FC = () => {
           {/* Cart Summary Review — Appears 1st on mobile (above delivery form) and 2nd on desktop */}
           <div className="lg:col-span-5 order-1 lg:order-2 bg-white rounded-3xl border border-cream-200/90 shadow-luxury p-5 sm:p-7 space-y-5 lg:sticky lg:top-28">
             
-            {/* Special Duo Offer Card (Suggest only if cart has < 2 bottles) */}
-            {cart.reduce((sum, i) => sum + i.quantity, 0) < 2 && (
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#748C48]/15 via-gold/15 to-[#748C48]/15 border border-[#748C48]/40 shadow-xs">
+            {/* Offer Banner: Buy 1 Get 1 Free (Gift Included) when Duo Combo is deactivated, otherwise Special Duo Offer */}
+            {storeService.getPricingConfig().twoBottleCombo.enabled === false ? (
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#748C48]/15 via-emerald-500/10 to-[#748C48]/15 border border-[#748C48]/40 shadow-xs">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-xl bg-[#748C48] text-white flex items-center justify-center shrink-0 shadow-sm">
                     <Sparkles className="w-4 h-4 text-[#F5E6A3]" />
@@ -888,38 +888,64 @@ export const CheckoutPage: React.FC = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-[10px] font-bold uppercase tracking-wider bg-[#748C48] text-white px-2 py-0.5 rounded-full">
-                        🔥 Special Duo Offer
+                        🎁 Offer Live • Buy 1 Get 1 Free
                       </span>
-                      <span className="text-[10px] font-bold text-red-700 bg-red-100/90 border border-red-200 px-1.5 py-0.5 rounded-full">
-                        Save 35% (Flat Rs. 1,380 OFF)
+                      <span className="text-[10px] font-bold text-emerald-800 bg-emerald-100/90 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        1 Free Gift Included
                       </span>
                     </div>
                     <h4 className="font-serif font-bold text-xs sm:text-sm text-botanical-950 mt-1">
-                      Buy 2 Bottles for Rs. 2,600 Only!
+                      1 Product Added + 1 Free Gift From TIBRA NATURALS!
                     </h4>
                     <p className="text-[11px] text-botanical-800/85 mt-0.5 leading-snug">
-                      Regular: <span className="line-through text-stone-400 font-mono">Rs. 3,980</span> • Continuous 60-Day Mobility Relief.
+                      You have added <strong>1 bottle</strong> to your cart, and <strong>1 extra bottle (30 ML)</strong> is included FREE as a gift from our site — Free Delivery included!
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const duoProduct = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
-                          id: 'tibra-natural-joint-oil-bundle-2',
-                          name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
-                          price: 2600,
-                          originalPrice: 3980,
-                          image: '/assets/purefix-bottle-box-showcase.webp'
-                        };
-                        clearCart();
-                        addToCart(duoProduct as any, 1);
-                      }}
-                      className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-[#748C48] hover:bg-[#5F7339] text-white shadow-xs transition-all active:scale-95 cursor-pointer"
-                    >
-                      <span>Upgrade to 2-Bottle Pack (Rs. 2,600)</span>
-                    </button>
                   </div>
                 </div>
               </div>
+            ) : (
+              cart.reduce((sum, i) => sum + i.quantity, 0) < 2 && (
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#748C48]/15 via-gold/15 to-[#748C48]/15 border border-[#748C48]/40 shadow-xs">
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-xl bg-[#748C48] text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <Sparkles className="w-4 h-4 text-[#F5E6A3]" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-[#748C48] text-white px-2 py-0.5 rounded-full">
+                          🔥 Special Duo Offer
+                        </span>
+                        <span className="text-[10px] font-bold text-red-700 bg-red-100/90 border border-red-200 px-1.5 py-0.5 rounded-full">
+                          Save 35% (Flat Rs. 1,380 OFF)
+                        </span>
+                      </div>
+                      <h4 className="font-serif font-bold text-xs sm:text-sm text-botanical-950 mt-1">
+                        Buy 2 Bottles for Rs. 2,600 Only!
+                      </h4>
+                      <p className="text-[11px] text-botanical-800/85 mt-0.5 leading-snug">
+                        Regular: <span className="line-through text-stone-400 font-mono">Rs. 3,980</span> • Continuous 60-Day Mobility Relief.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const duoProduct = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
+                            id: 'tibra-natural-joint-oil-bundle-2',
+                            name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
+                            price: 2600,
+                            originalPrice: 3980,
+                            image: '/assets/purefix-bottle-box-showcase.webp'
+                          };
+                          clearCart();
+                          addToCart(duoProduct as any, 1);
+                        }}
+                        className="mt-2 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-[#748C48] hover:bg-[#5F7339] text-white shadow-xs transition-all active:scale-95 cursor-pointer"
+                      >
+                        <span>Upgrade to 2-Bottle Pack (Rs. 2,600)</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )
             )}
 
             <h2 className="font-serif font-bold text-base sm:text-lg text-botanical-950 pb-3 border-b border-cream-200">
@@ -961,13 +987,19 @@ export const CheckoutPage: React.FC = () => {
                         <h4 className="font-serif font-bold text-xs sm:text-sm text-botanical-950 leading-tight">
                           <span className="block truncate">TIBRA NATURALS</span>
                           <span className="block text-[11px] sm:text-xs text-botanical-800 font-medium truncate">
-                            {item.quantity >= 2
-                              ? `Joint Oil (${item.quantity} Bottles Duo Bundle)`
-                              : 'Pain Relief Oil (30 ML)'}
+                            {storeService.getPricingConfig().twoBottleCombo.enabled === false && !item.product.id.includes('family')
+                              ? `Pain Relief Oil (Buy 1 Get 1 Free)`
+                              : item.quantity >= 2
+                                ? `Joint Oil (${item.quantity} Bottles Duo Bundle)`
+                                : 'Pain Relief Oil (30 ML)'}
                           </span>
                         </h4>
                         <span className="text-[10px] font-mono text-botanical-600 block mt-0.5">
-                          {item.quantity === 1 ? '1 Bottle (30 ML) • 100% Herbal Dropper' : `${item.quantity} Bottles • 100% Pure Botanical`}
+                          {storeService.getPricingConfig().twoBottleCombo.enabled === false && !item.product.id.includes('family')
+                            ? `${item.quantity} Paid + ${item.quantity} Free Gift Bottle (30 ML each)`
+                            : item.quantity === 1
+                              ? '1 Bottle (30 ML) • 100% Herbal Dropper'
+                              : `${item.quantity} Bottles • 100% Pure Botanical`}
                         </span>
                       </div>
 
