@@ -209,8 +209,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 {selectedTier === 1
                   ? 'Offer Live: Buy 1 Get 1 Free'
                   : selectedTier === 2
-                  ? 'Duo Pack (60 ML) — Free Delivery'
-                  : 'Family Pack (90 ML) — Free Delivery'}
+                  ? 'Duo Pack (60 ML)'
+                  : 'Family Pack (90 ML)'}
               </span>
             </div>
 
@@ -281,7 +281,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 </div>
                 <div>
                   <p className="text-xs font-mono text-[#748C48] font-bold">Rs. {pricing.twoBottleCombo.packagePrice.toLocaleString()}</p>
-                  <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
+                  <p className="text-[10px] text-stone-400 line-through">Rs. {pricing.twoBottleCombo.originalPrice.toLocaleString()}</p>
                 </div>
               </button>
               )}
@@ -309,7 +309,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = () => {
                 </div>
                 <div>
                   <p className="text-xs font-mono text-[#748C48] font-bold">Rs. {pricing.threeBottleFamily.packagePrice.toLocaleString()}</p>
-                  <p className="text-[10px] text-emerald-700 font-semibold">Free Delivery</p>
+                  <p className="text-[10px] text-stone-400 line-through">Rs. {pricing.threeBottleFamily.originalPrice.toLocaleString()}</p>
                 </div>
               </button>
               )}

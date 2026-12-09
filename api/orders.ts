@@ -163,7 +163,7 @@ export const VALID_ORDER_STATUSES = new Set([
 ]);
 
 const STANDARD_DELIVERY_FEE = 200;
-const FREE_DELIVERY_THRESHOLD = 2600;
+const FREE_DELIVERY_THRESHOLD = 0;
 
 const ORDER_SELECT_COLUMNS = `
   id, order_number, tracking_access_token, date,
@@ -1073,7 +1073,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
         const paymentPlan: 'full' | 'half' | null = paymentMethod === 'Direct Transfer'
           ? (body.paymentPlan === 'half' ? 'half' : 'full')
           : null;
-        const serverShippingFee = serverSubtotal >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
+        const serverShippingFee = FREE_DELIVERY_THRESHOLD > 0 && serverSubtotal >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
         const serverTax = 0;
         const preDiscountTotal = serverSubtotal + serverShippingFee + serverTax;
         const discountRate = paymentMethod === 'Direct Transfer'

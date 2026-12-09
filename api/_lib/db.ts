@@ -29,10 +29,10 @@ export const DEFAULT_SERVER_PRICING = {
     unitPrice: 2600,
     packagePrice: 2600,
     originalPrice: 3980,
-    deliveryCharges: 0,
-    isDeliveryIncluded: true,
-    freeDelivery: true,
-    deliveryFee: 0,
+    deliveryCharges: 200,
+    isDeliveryIncluded: false,
+    freeDelivery: false,
+    deliveryFee: 200,
     enabled: true
   },
   twoBottleCombo: {
@@ -55,14 +55,14 @@ export const DEFAULT_SERVER_PRICING = {
     bottleQuantity: 3,
     packagePrice: 3600,
     originalPrice: 5970,
-    deliveryCharges: 0,
-    isDeliveryIncluded: true,
-    freeDelivery: true,
-    deliveryFee: 0,
+    deliveryCharges: 200,
+    isDeliveryIncluded: false,
+    freeDelivery: false,
+    deliveryFee: 200,
     enabled: true
   },
   standardDeliveryFee: 200,
-  freeDeliveryThreshold: 2600,
+  freeDeliveryThreshold: 0,
   updatedAt: new Date().toISOString()
 };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { X, Plus, Minus, Trash2, ArrowRight, ShieldCheck, ShoppingBag, Sparkles } from 'lucide-react';
+import { X, Plus, Minus, Trash2, ArrowRight, ShieldCheck, ShoppingBag, Truck } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { calculateItemPrice, calculateCartTotal, storeService } from '../services/storeService';
 
@@ -200,11 +200,11 @@ export const CartDrawer: React.FC = () => {
           {/* Nationwide Courier Banner */}
           <div className="bg-[#252E15] text-cream-50 px-3.5 py-2.5 rounded-xl text-xs flex items-center justify-between shadow-2xs">
             <span className="flex items-center gap-1.5 font-medium">
-              <Sparkles className="w-3.5 h-3.5 text-gold-light shrink-0" />
+              <Truck className="w-3.5 h-3.5 text-gold-light shrink-0" />
               <span>Fast Doorstep Delivery Across Pakistan</span>
             </span>
             <span className="font-mono text-[10px] text-cream-200 bg-white/10 px-2 py-0.5 rounded font-bold shrink-0">
-              {shippingFee === 0 ? 'FREE DELIVERY' : `Rs. ${shippingFee}`}
+              {shippingFee === 0 ? 'Standard Shipping' : `Rs. ${shippingFee}`}
             </span>
           </div>
 
@@ -348,9 +348,6 @@ export const CartDrawer: React.FC = () => {
                     </span>
                     <span className="text-[10px] font-bold text-red-700 bg-red-100/80 px-2 py-0.5 rounded-full border border-red-200">
                       Save {pricing.twoBottleCombo.originalPrice > pricing.twoBottleCombo.packagePrice ? Math.round(((pricing.twoBottleCombo.originalPrice - pricing.twoBottleCombo.packagePrice) / pricing.twoBottleCombo.originalPrice) * 100) : 35}%
-                    </span>
-                    <span className="text-[10px] font-bold text-[#748C48] bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      Free Delivery
                     </span>
                   </div>
                   <p className="text-xs font-bold text-botanical-950 mt-1.5 leading-snug">

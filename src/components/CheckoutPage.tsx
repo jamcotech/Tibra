@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle, AlertCircle, Landmark, Smartphone, Upload, Copy, Check, Image as ImageIcon, X } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Gift, Minus, Plus, RefreshCw, MessageCircle, AlertCircle, Landmark, Smartphone, Upload, Copy, Check, Image as ImageIcon, X } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { storeService, calculateItemPrice, calculateCartTotal } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
@@ -534,7 +534,7 @@ export const CheckoutPage: React.FC = () => {
                   <div className="mt-3 p-3.5 sm:p-4 rounded-2xl bg-[#748C48]/5 border border-[#748C48]/30 space-y-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#748C48]/20">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-botanical-950">
-                        <Sparkles className="w-4 h-4 text-[#748C48]" />
+                        <CheckCircle2 className="w-4 h-4 text-[#748C48]" />
                         <span>
                           {paymentPlan === 'full'
                             ? 'Direct Transfer (Full) — 10% Discount Applied!'
@@ -868,7 +868,7 @@ export const CheckoutPage: React.FC = () => {
                   disabled={isSubmitting}
                   className="w-full sm:w-auto px-6 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-bold tracking-wider uppercase bg-[#748C48] hover:bg-[#5F7339] text-white transition-all shadow-md shadow-[#748C48]/25 hover:shadow-lg disabled:opacity-50 flex items-center justify-center gap-2 border border-[#62773C] cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-white" />
+                  <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                   <span>{isSubmitting ? 'Confirming Order...' : `Confirm Order • Rs. ${total.toLocaleString()}`}</span>
                 </button>
               </div>
@@ -883,7 +883,7 @@ export const CheckoutPage: React.FC = () => {
               <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#748C48]/15 via-emerald-500/10 to-[#748C48]/15 border border-[#748C48]/40 shadow-xs">
                 <div className="flex items-start gap-3">
                   <div className="w-8 h-8 rounded-xl bg-[#748C48] text-white flex items-center justify-center shrink-0 shadow-sm">
-                    <Sparkles className="w-4 h-4 text-[#F5E6A3]" />
+                    <Gift className="w-4 h-4 text-[#F5E6A3]" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -908,7 +908,7 @@ export const CheckoutPage: React.FC = () => {
                 <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#748C48]/15 via-gold/15 to-[#748C48]/15 border border-[#748C48]/40 shadow-xs">
                   <div className="flex items-start gap-3">
                     <div className="w-8 h-8 rounded-xl bg-[#748C48] text-white flex items-center justify-center shrink-0 shadow-sm">
-                      <Sparkles className="w-4 h-4 text-[#F5E6A3]" />
+                      <Gift className="w-4 h-4 text-[#F5E6A3]" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">

@@ -2,7 +2,6 @@ import React from 'react';
 import {
   Package,
   ShieldCheck,
-  Sparkles,
   Droplets,
   SunDim,
   Pipette,
@@ -81,7 +80,7 @@ export const PackagingShowcaseSection: React.FC = () => {
           <div className="lg:col-span-5 space-y-6">
             <div className="space-y-2">
               <span className="text-[11px] font-mono uppercase tracking-widest text-gold-dark font-semibold flex items-center gap-2">
-                <Sparkles className="w-3.5 h-3.5 text-gold" />
+                <ShieldCheck className="w-3.5 h-3.5 text-gold" />
                 Official Specifications
               </span>
               <h3 className="text-lg sm:text-xl md:text-2xl font-serif font-bold text-botanical-950">
