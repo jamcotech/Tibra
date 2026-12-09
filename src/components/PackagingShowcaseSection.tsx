@@ -18,6 +18,10 @@ import { storeService } from '../services/storeService';
 export const PackagingShowcaseSection: React.FC = () => {
   const { addToCart, quickBuyNow, products } = useShop();
   const primaryProduct = products[0] || storeService.getProducts()[0];
+  const pricing = storeService.getPricingConfig();
+  const isDuoEnabled = pricing.twoBottleCombo.enabled !== false;
+  const offerPrice = pricing.singleBottle.packagePrice || pricing.singleBottle.unitPrice || 2600;
+  const offerRegular = pricing.singleBottle.originalPrice || 3980;
 
   const specs = [
     { label: 'Brand', value: 'TIBRA NATURALS — The Herbal Store', icon: ShieldCheck },
@@ -116,14 +120,16 @@ export const PackagingShowcaseSection: React.FC = () => {
               })}
             </div>
 
-            {/* Special Duo Pack Offer Feature with 2 Bottles Picture */}
+            {/* Offer Feature Card with 2 Bottles Picture (Buy 1 Get 1 Free when Duo Combo is hidden) */}
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-cream-50 to-[#748C48]/15 border-2 border-[#748C48]/50 shadow-luxury space-y-3.5 relative overflow-hidden">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#748C48] text-white text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                  🔥 Special Duo Offer
+                  {isDuoEnabled ? '🔥 Special Duo Offer' : '🔥 Offer Live • Buy 1 Get 1 Free'}
                 </span>
                 <span className="text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
-                  Save 35% (Flat Rs. 1,380 OFF)
+                  {isDuoEnabled
+                    ? 'Save 35% (Flat Rs. 1,380 OFF)'
+                    : '1 Bottle FREE + Free Delivery'}
                 </span>
               </div>
 
@@ -140,7 +146,12 @@ export const PackagingShowcaseSection: React.FC = () => {
                   />
                   <span className="text-[10px] font-mono text-botanical-700 font-semibold mt-1">Bottle 1 (30 ML)</span>
                 </div>
-                <div className="flex flex-col items-center">
+                <div className="flex flex-col items-center relative">
+                  {!isDuoEnabled && (
+                    <span className="absolute -top-1 -right-3 bg-emerald-600 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-xs uppercase">
+                      FREE
+                    </span>
+                  )}
                   <img
                     src="/assets/purefix-bottle-transparent.webp"
                     alt="TIBRA NATURALS Pain Relief Oil Bottle 2"
@@ -149,75 +160,108 @@ export const PackagingShowcaseSection: React.FC = () => {
                     loading="lazy"
                     className="h-24 sm:h-30 object-contain drop-shadow-md transition-transform hover:scale-105"
                   />
-                  <span className="text-[10px] font-mono text-botanical-700 font-semibold mt-1">Bottle 2 (30 ML)</span>
+                  <span className="text-[10px] font-mono text-botanical-700 font-semibold mt-1">
+                    {isDuoEnabled ? 'Bottle 2 (30 ML)' : 'Bottle 2 (FREE • 30 ML)'}
+                  </span>
                 </div>
               </div>
 
               {/* Offer Narrative & Pricing */}
               <div className="text-center space-y-1">
                 <h4 className="font-serif font-bold text-sm sm:text-base text-botanical-950">
-                  Buy 2 Bottles for Rs. 2,600 Only!
+                  {isDuoEnabled
+                    ? `Buy 2 Bottles for Rs. ${pricing.twoBottleCombo.packagePrice.toLocaleString()} Only!`
+                    : `Buy 1 Get 1 Free — Rs. ${offerPrice.toLocaleString()} Only!`}
                 </h4>
                 <div className="flex items-center justify-center gap-2.5">
-                  <span className="text-base sm:text-lg font-bold text-[#748C48] font-sans">Rs. 2,600</span>
-                  <span className="text-xs text-stone-400 line-through font-mono">Rs. 3,980</span>
+                  <span className="text-base sm:text-lg font-bold text-[#748C48] font-sans">
+                    Rs. {(isDuoEnabled ? pricing.twoBottleCombo.packagePrice : offerPrice).toLocaleString()}
+                  </span>
+                  <span className="text-xs text-stone-400 line-through font-mono">
+                    Rs. {(isDuoEnabled ? pricing.twoBottleCombo.originalPrice : offerRegular).toLocaleString()}
+                  </span>
                   <span className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-2 py-0.5 rounded-full">
                     Save 35%
                   </span>
                 </div>
                 <p className="text-[11px] text-botanical-800/80 leading-relaxed max-w-sm mx-auto">
-                  Complete 60-Day continuous botanical joint relief routine. Flat Rs. 1,380 discount on twin pack (Rs. 1,300/bottle).
+                  {isDuoEnabled
+                    ? 'Complete 60-Day continuous botanical joint relief routine. Flat Rs. 1,380 discount on twin pack (Rs. 1,300/bottle).'
+                    : 'Buy 1 bottle of TIBRA NATURALS Pain Relief Oil (30 ML) and get 1 bottle absolutely FREE — complete 60-day joint relief routine with Free Delivery!'}
                 </p>
               </div>
 
-              {/* Action Buttons for Duo Pack */}
-              <div className="pt-1 flex flex-col sm:flex-row gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const duo = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
-                      id: 'tibra-natural-joint-oil-bundle-2',
-                      name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
-                      price: 2600,
-                      originalPrice: 3980,
-                      image: '/assets/tibra-naturals-pain-relief-oil-duo-pack.webp'
-                    };
-                    quickBuyNow(duo as any, 1);
-                  }}
-                  className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider bg-[#748C48] hover:bg-[#5F7339] text-white shadow-md shadow-[#748C48]/30 flex items-center justify-center gap-1.5 cursor-pointer transition-all hover:-translate-y-0.5 border border-[#62773C]"
-                >
-                  <ShoppingCart className="w-3.5 h-3.5 text-white" />
-                  <span>Buy 2 Bottles (Rs. 2,600)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const duo = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
-                      id: 'tibra-natural-joint-oil-bundle-2',
-                      name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
-                      price: 2600,
-                      originalPrice: 3980,
-                      image: '/assets/tibra-naturals-pain-relief-oil-duo-pack.webp'
-                    };
-                    addToCart(duo as any, 1);
-                  }}
-                  className="py-2.5 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-white text-botanical-950 border border-[#748C48]/40 hover:border-[#748C48] hover:bg-cream-50 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 text-[#748C48]" />
-                  <span>Add Duo</span>
-                </button>
-              </div>
+              {/* Action Buttons */}
+              {isDuoEnabled ? (
+                <>
+                  <div className="pt-1 flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const duo = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
+                          id: 'tibra-natural-joint-oil-bundle-2',
+                          name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
+                          price: pricing.twoBottleCombo.packagePrice,
+                          originalPrice: pricing.twoBottleCombo.originalPrice,
+                          image: '/assets/tibra-naturals-pain-relief-oil-duo-pack.webp'
+                        };
+                        quickBuyNow(duo as any, 1);
+                      }}
+                      className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider bg-[#748C48] hover:bg-[#5F7339] text-white shadow-md shadow-[#748C48]/30 flex items-center justify-center gap-1.5 cursor-pointer transition-all hover:-translate-y-0.5 border border-[#62773C]"
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5 text-white" />
+                      <span>Buy 2 Bottles (Rs. {pricing.twoBottleCombo.packagePrice.toLocaleString()})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const duo = storeService.getProducts().find(p => p.id === 'tibra-natural-joint-oil-bundle-2') || {
+                          id: 'tibra-natural-joint-oil-bundle-2',
+                          name: 'TIBRA NATURALS Joint Oil (Duo Pack of 2)',
+                          price: pricing.twoBottleCombo.packagePrice,
+                          originalPrice: pricing.twoBottleCombo.originalPrice,
+                          image: '/assets/tibra-naturals-pain-relief-oil-duo-pack.webp'
+                        };
+                        addToCart(duo as any, 1);
+                      }}
+                      className="py-2.5 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-white text-botanical-950 border border-[#748C48]/40 hover:border-[#748C48] hover:bg-cream-50 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <ShoppingBag className="w-3.5 h-3.5 text-[#748C48]" />
+                      <span>Add Duo</span>
+                    </button>
+                  </div>
 
-              {/* Single Bottle Quick Action Link */}
-              <div className="pt-1 text-center">
-                <button
-                  type="button"
-                  onClick={() => quickBuyNow(primaryProduct)}
-                  className="text-[11px] text-botanical-700 hover:text-botanical-950 font-medium underline cursor-pointer"
-                >
-                  Or buy Single Bottle (30 ML) for Rs. 1,500 (was Rs. 1,990)
-                </button>
-              </div>
+                  {/* Single Bottle Quick Action Link */}
+                  <div className="pt-1 text-center">
+                    <button
+                      type="button"
+                      onClick={() => quickBuyNow(primaryProduct)}
+                      className="text-[11px] text-botanical-700 hover:text-botanical-950 font-medium underline cursor-pointer"
+                    >
+                      Or buy Single Bottle (30 ML) for Rs. {pricing.singleBottle.unitPrice.toLocaleString()} (was Rs. {pricing.singleBottle.originalPrice.toLocaleString()})
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="pt-1 flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={() => quickBuyNow(primaryProduct, 1)}
+                    className="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold uppercase tracking-wider bg-[#748C48] hover:bg-[#5F7339] text-white shadow-md shadow-[#748C48]/30 flex items-center justify-center gap-1.5 cursor-pointer transition-all hover:-translate-y-0.5 border border-[#62773C]"
+                  >
+                    <ShoppingCart className="w-3.5 h-3.5 text-white" />
+                    <span>Buy 1 Get 1 Free (Rs. {offerPrice.toLocaleString()})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => addToCart(primaryProduct, 1)}
+                    className="py-2.5 px-3.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-white text-botanical-950 border border-[#748C48]/40 hover:border-[#748C48] hover:bg-cream-50 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-[#748C48]" />
+                    <span>Add Offer</span>
+                  </button>
+                </div>
+              )}
             </div>
 
           </div>
