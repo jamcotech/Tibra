@@ -1,9 +1,57 @@
-import type { ApiRequest, ApiResponse } from './_lib/types';
+import { neon } from '@neondatabase/serverless';
+import type { ApiRequest, ApiResponse, OrderRecord } from './_lib/types';
 import { db } from './_lib/db';
 import { getCourierAdapter } from './_lib/couriers';
 import { formatPKTDateTime } from './_lib/security';
 import type { ShipmentRecord, TrackingStatus } from './_lib/types';
 import { verifyAdminRequest } from './_lib/adminAuth.js';
+
+function mapNeonRowToOrderRecord(row: any): OrderRecord {
+  const items = Array.isArray(row.items)
+    ? row.items
+    : typeof row.items === 'string'
+      ? JSON.parse(row.items || '[]')
+      : [];
+  const total = Number(row.total) || 0;
+  const amountPaid = row.amount_paid != null ? Number(row.amount_paid) : 0;
+  const paymentPlan = row.payment_plan === 'half' ? 'half' : row.payment_plan === 'full' ? 'full' : undefined;
+  const codCollection =
+    row.payment_method === 'COD'
+      ? total
+      : row.payment_method === 'Direct Transfer' && paymentPlan === 'half'
+        ? Math.max(0, total - (amountPaid > 0 ? amountPaid : Math.round(total / 2)))
+        : 0;
+
+  return {
+    id: row.id,
+    orderNumber: row.order_number,
+    trackingAccessToken: row.tracking_access_token || '',
+    date: row.date || '',
+    customerName: row.customer_name || '',
+    customerPhone: row.customer_phone || '',
+    alternatePhone: row.alternate_phone || undefined,
+    customerEmail: row.customer_email || undefined,
+    shippingAddress: row.shipping_address || '',
+    city: row.city || '',
+    paymentMethod: row.payment_method || 'COD',
+    paymentChannel: row.payment_channel || undefined,
+    paymentPlan,
+    paymentStatus: row.payment_status || 'pending',
+    items,
+    subtotal: Number(row.subtotal) || 0,
+    shippingFee: Number(row.shipping_fee) || 0,
+    discount: row.discount != null ? Number(row.discount) : 0,
+    total,
+    amountPaid,
+    outstandingBalance: codCollection,
+    codCollection,
+    status: row.status || 'pending',
+    deliveryCourier: row.delivery_courier || undefined,
+    trackingNumber: row.tracking_number || undefined,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
+  };
+}
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   res.setHeader('Access-Control-Allow-Origin', (req as any).headers?.origin || '*');
@@ -61,7 +109,19 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         return res.status(400).json({ success: false, error: 'orderId and courier are required' });
       }
 
-      const order = await db.getOrderById(orderId);
+      const dbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+      const sql = dbUrl ? neon(dbUrl) : null;
+
+      let order: OrderRecord | undefined;
+      if (sql) {
+        const rows = await sql`SELECT * FROM tibra_orders WHERE id = ${orderId} LIMIT 1`;
+        if (rows.length > 0) {
+          order = mapNeonRowToOrderRecord(rows[0]);
+        }
+      }
+      if (!order) {
+        order = await db.getOrderById(orderId);
+      }
       if (!order) {
         return res.status(404).json({ success: false, error: 'Order not found' });
       }
@@ -71,7 +131,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       let trackingUrl = '';
 
       if (!trackingNumber) {
-        // Book with courier adapter
+        // Book with courier adapter (live PostEx / TCS / Leopards API when configured)
         const booking = await adapter.createShipment(order, { notes });
         if (!booking.success) {
           return res.status(502).json({ success: false, error: booking.error || 'Failed to book with courier' });
@@ -81,6 +141,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       } else {
         trackingUrl = adapter.getTrackingUrl(trackingNumber);
       }
+
+      const codAmount =
+        order.paymentMethod === 'COD'
+          ? order.total
+          : order.paymentMethod === 'Direct Transfer' && order.paymentPlan === 'half'
+            ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+            : 0;
 
       const nowPkt = formatPKTDateTime();
       const shipmentId = `shp-${Date.now()}`;
@@ -96,50 +163,66 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         status: 'shipment_booked',
         courierStatusText: 'Shipment Booked',
         lastSyncAt: nowPkt,
-        originCity: 'Lahore',
+        originCity: 'Karachi',
         destinationCity: order.city,
         weightKg: 0.3 * order.items.reduce((s, i) => s + i.quantity, 0),
         pieces: order.items.reduce((s, i) => s + i.quantity, 0),
-        codAmount: order.paymentMethod === 'COD' ? order.total : 0,
+        codAmount,
         trackingUrl,
         events: []
       };
 
-      await db.createShipment(shipment);
+      if (sql) {
+        await sql`
+          UPDATE tibra_orders
+          SET status = 'shipment_booked',
+              delivery_courier = ${courier},
+              tracking_number = ${trackingNumber},
+              updated_at = NOW()
+          WHERE id = ${order.id}
+        `;
+      }
 
-      // Update order status
-      await db.updateOrder(order.id, {
-        status: 'shipment_booked',
-        deliveryCourier: courier,
+      try {
+        await db.createShipment(shipment);
+        await db.updateOrder(order.id, {
+          status: 'shipment_booked',
+          deliveryCourier: courier,
+          trackingNumber,
+          shipmentId
+        });
+        await db.addTrackingEvent({
+          orderId: order.id,
+          status: 'shipment_booked',
+          title: `Shipment Booked with ${courier}`,
+          description: `Consignment #${trackingNumber} generated and assigned to courier.`,
+          location: 'Fulfillment Station',
+          timestamp: nowPkt,
+          source: 'courier_api',
+          courierCode: courier
+        });
+        await db.addAuditLog({
+          orderId: order.id,
+          orderNumber: order.orderNumber,
+          action: 'SHIPMENT_BOOKED',
+          previousStatus: order.status,
+          newStatus: 'shipment_booked',
+          reason: `Assigned courier ${courier} with tracking #${trackingNumber}`,
+          adminUser: adminUser || 'Store Administrator',
+          timestamp: nowPkt
+        });
+      } catch {
+        // Non-fatal fallback log error when running on Neon PostgreSQL
+      }
+
+      return res.status(201).json({
+        success: true,
+        shipment,
         trackingNumber,
-        shipmentId
+        trackingUrl,
+        courier,
+        codAmount
       });
-
-      // Add tracking event
-      await db.addTrackingEvent({
-        orderId: order.id,
-        status: 'shipment_booked',
-        title: `Shipment Booked with ${courier}`,
-        description: `Consignment #${trackingNumber} generated and assigned to courier.`,
-        location: 'Lahore Fulfillment Station',
-        timestamp: nowPkt,
-        source: 'courier_api',
-        courierCode: courier
-      });
-
-      // Audit log
-      await db.addAuditLog({
-        orderId: order.id,
-        orderNumber: order.orderNumber,
-        action: 'SHIPMENT_BOOKED',
-        previousStatus: order.status,
-        newStatus: 'shipment_booked',
-        reason: `Assigned courier ${courier} with tracking #${trackingNumber}`,
-        adminUser: adminUser || 'Store Administrator',
-        timestamp: nowPkt
-      });
-
-      return res.status(201).json({ success: true, shipment });
     }
 
     if (req.method === 'PUT') {

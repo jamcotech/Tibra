@@ -1844,6 +1844,45 @@ export const storeService = {
     }
   },
 
+  async bookCourierShipment(
+    orderId: string,
+    courier: string,
+    notes?: string,
+    adminUser = 'Administrator'
+  ): Promise<{ success: boolean; trackingNumber?: string; trackingUrl?: string; order?: Order; error?: string }> {
+    try {
+      const res = await fetch('/api/shipments', {
+        method: 'POST',
+        credentials: 'include',
+        headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ orderId, courier, notes, adminUser })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        return { success: false, error: data?.error || `Courier booking failed (HTTP ${res.status})` };
+      }
+
+      const trackingNumber: string = data.trackingNumber || data.shipment?.trackingNumber || '';
+      const updatedOrder = this.updateOrderStatusWithAudit(
+        orderId,
+        'shipment_booked',
+        courier,
+        trackingNumber,
+        notes || `Live courier booking generated via ${courier} (${trackingNumber})`,
+        adminUser
+      );
+
+      return {
+        success: true,
+        trackingNumber,
+        trackingUrl: data.trackingUrl || data.shipment?.trackingUrl,
+        order: updatedOrder
+      };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error while booking shipment' };
+    }
+  },
+
   logout(): void {
     inMemoryCsrfToken = null;
     localStorage.removeItem(STORAGE_KEYS.AUTH);

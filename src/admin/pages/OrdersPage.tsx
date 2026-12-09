@@ -91,6 +91,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [whatsappTimeoutHours] = useState<number>(12);
   const [isResendingWA, setIsResendingWA] = useState<boolean>(false);
   const [isSimulatingWA, setIsSimulatingWA] = useState<boolean>(false);
+  const [isBookingCourier, setIsBookingCourier] = useState<boolean>(false);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -338,6 +339,46 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       showFeedback(err.message || 'Failed to update order', 'error');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleBookCourierShipment = async () => {
+    if (!detailOrder) return;
+    if (!editingCourier) {
+      showFeedback('Please select a Courier Partner first (e.g. PostEx).', 'error');
+      return;
+    }
+    if (detailOrder.dispatchBlocked || detailOrder.whatsappConfirmationStatus === 'cancellation_requested') {
+      showFeedback('Dispatch Blocked: Customer requested cancellation via WhatsApp.', 'error');
+      return;
+    }
+
+    setIsBookingCourier(true);
+    try {
+      const result = await storeService.bookCourierShipment(
+        detailOrder.id,
+        editingCourier,
+        statusNote || undefined,
+        'Administrator'
+      );
+      if (!result.success) {
+        showFeedback(result.error || `Failed to book shipment with ${editingCourier}`, 'error');
+        return;
+      }
+      if (result.trackingNumber) {
+        setEditingTracking(result.trackingNumber);
+      }
+      setEditingStatus('shipment_booked');
+      if (result.order) {
+        setDetailOrder(result.order);
+      }
+      setStatusNote('');
+      onRefresh();
+      showFeedback(`Booked with ${editingCourier}! Tracking #: ${result.trackingNumber || 'Generated'}`);
+    } catch (err: any) {
+      showFeedback(err?.message || 'Failed to book courier shipment', 'error');
+    } finally {
+      setIsBookingCourier(false);
     }
   };
 
@@ -2516,7 +2557,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 />
               </div>
 
-              <div className="pt-2 flex items-center justify-between border-t border-zinc-200">
+              <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200">
                 <button
                   type="button"
                   onClick={() => handleDeleteOrder(detailOrder.id)}
@@ -2525,14 +2566,32 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   Delete Record
                 </button>
 
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={handleSaveOrderStatus}
-                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#748C48] hover:bg-[#5F7339] text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
-                >
-                  {isSaving ? 'Saving...' : 'Apply Status & Save'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isBookingCourier || !editingCourier}
+                    onClick={handleBookCourierShipment}
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#252E15] hover:bg-[#384620] text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-50"
+                  >
+                    <Truck className="w-3.5 h-3.5" />
+                    <span>
+                      {isBookingCourier
+                        ? `Booking ${editingCourier}...`
+                        : editingCourier
+                          ? `Book Shipment with ${editingCourier}`
+                          : 'Select Courier to Book'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={isSaving}
+                    onClick={handleSaveOrderStatus}
+                    className="px-5 py-2 rounded-xl text-xs font-semibold bg-[#748C48] hover:bg-[#5F7339] text-white transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    {isSaving ? 'Saving...' : 'Apply Status & Save'}
+                  </button>
+                </div>
               </div>
             </div>
 
