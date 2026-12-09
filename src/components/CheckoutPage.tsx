@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle, AlertCircle } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, Lock, Truck, CreditCard, Sparkles, Minus, Plus, RefreshCw, MessageCircle, AlertCircle, Landmark, Smartphone, Upload, Copy, Check, Image as ImageIcon, X } from 'lucide-react';
 import { useShop } from '../context/ShopContext';
 import { storeService, calculateItemPrice, calculateCartTotal } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
@@ -89,9 +89,82 @@ export const CheckoutPage: React.FC = () => {
   const [retryAttempts, setRetryAttempts] = useState(0);
   const [whatsappConsent, setWhatsappConsent] = useState(true);
 
+  // Direct Transfer state (Easypaisa / Faysal Bank + 10% Discount + Auto-WebP Screenshot)
+  const [paymentChannel, setPaymentChannel] = useState<'Easypaisa' | 'Faysal Bank'>('Easypaisa');
+  const [paymentScreenshot, setPaymentScreenshot] = useState<string>('');
+  const [paymentReference, setPaymentReference] = useState<string>('');
+  const [isConvertingWebp, setIsConvertingWebp] = useState<boolean>(false);
+  const [copiedAccount, setCopiedAccount] = useState<boolean>(false);
+
+  const convertFileToWebP = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxWidth = 1000;
+          let width = img.width;
+          let height = img.height;
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            URL.revokeObjectURL(objectUrl);
+            return reject(new Error('Canvas context unavailable'));
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const webpDataUrl = canvas.toDataURL('image/webp', 0.82);
+          URL.revokeObjectURL(objectUrl);
+          if (!webpDataUrl.startsWith('data:image/webp')) {
+            return reject(new Error('Browser does not support WebP encoding'));
+          }
+          resolve(webpDataUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        reject(new Error('Could not read uploaded image file'));
+      };
+      img.src = objectUrl;
+    });
+  };
+
+  const handleScreenshotUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSubmitError(null);
+    setIsConvertingWebp(true);
+    try {
+      const webpUrl = await convertFileToWebP(file);
+      setPaymentScreenshot(webpUrl);
+    } catch (err: any) {
+      setSubmitError(err?.message || 'Could not process screenshot. Please upload a valid PNG, JPG, or WebP image.');
+    } finally {
+      setIsConvertingWebp(false);
+    }
+  };
+
+  const handleCopyAccountNumber = (num: string) => {
+    navigator.clipboard.writeText(num);
+    setCopiedAccount(true);
+    setTimeout(() => setCopiedAccount(false), 2000);
+  };
+
   const cartSummary = calculateCartTotal(cart);
   const shippingFee = cartSummary.shippingFee;
-  const total = cartSummary.grandTotal;
+  const preDiscountTotal = cartSummary.grandTotal;
+  const directTransferDiscount = formData.paymentMethod === 'Direct Transfer'
+    ? Math.round(preDiscountTotal * 0.10)
+    : 0;
+  const total = Math.max(0, preDiscountTotal - directTransferDiscount);
 
   useEffect(() => {
     if (cart.length > 0) {
@@ -125,6 +198,11 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     if (cart.length === 0) return;
 
+    if (formData.paymentMethod === 'Direct Transfer' && !paymentScreenshot && !paymentReference.trim()) {
+      setSubmitError('Please upload your Easypaisa / Faysal Bank payment screenshot (or enter Transaction ID) to confirm Direct Transfer.');
+      return;
+    }
+
     setIsSubmitting(true);
     setSubmitError(null);
 
@@ -136,6 +214,9 @@ export const CheckoutPage: React.FC = () => {
         shippingAddress: formData.address,
         city: formData.city,
         paymentMethod: formData.paymentMethod,
+        paymentChannel: formData.paymentMethod === 'Direct Transfer' ? paymentChannel : undefined,
+        paymentScreenshot: formData.paymentMethod === 'Direct Transfer' ? (paymentScreenshot || undefined) : undefined,
+        paymentReference: formData.paymentMethod === 'Direct Transfer' ? (paymentReference.trim() || undefined) : undefined,
         paymentStatus: 'pending',
         items: cart.map(item => {
           const calc = calculateItemPrice(item.product, item.quantity);
@@ -149,6 +230,7 @@ export const CheckoutPage: React.FC = () => {
         }),
         subtotal: cartSubtotal,
         shippingFee,
+        discount: directTransferDiscount,
         total,
         status: 'pending',
         notes: formData.notes,
@@ -401,7 +483,7 @@ export const CheckoutPage: React.FC = () => {
                   </label>
 
                   <label
-                    className={`flex items-start gap-2.5 p-2.5 sm:p-3 rounded-xl border cursor-pointer transition-all ${
+                    className={`flex items-start gap-2.5 p-2.5 sm:p-3 rounded-xl border cursor-pointer transition-all relative ${
                       formData.paymentMethod === 'Direct Transfer'
                         ? 'border-[#748C48] bg-[#748C48]/10 ring-1 ring-[#748C48]'
                         : 'border-cream-300 bg-cream-50/30 hover:bg-white'
@@ -415,17 +497,174 @@ export const CheckoutPage: React.FC = () => {
                       onChange={handleChange}
                       className="mt-0.5 text-[#748C48] focus:ring-[#748C48]"
                     />
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5 text-botanical-700" />
-                        <span className="font-bold text-xs text-botanical-950">Bank / JazzCash / Nayapay</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CreditCard className="w-3.5 h-3.5 text-botanical-700 shrink-0" />
+                        <span className="font-bold text-xs text-botanical-950">Direct Bank / Easypaisa</span>
+                        <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider bg-emerald-600 text-white">
+                          10% Extra OFF
+                        </span>
                       </div>
-                      <p className="text-[10px] text-botanical-700/80 mt-0.5">
-                        Direct account transfer receipt confirmation.
+                      <p className="text-[10px] text-emerald-800 font-semibold mt-0.5">
+                        Direct Transfer — Get 10% More Discount on final payment!
                       </p>
                     </div>
                   </label>
                 </div>
+
+                {/* Direct Transfer Account & Screenshot Upload Panel */}
+                {formData.paymentMethod === 'Direct Transfer' && (
+                  <div className="mt-3 p-3.5 sm:p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-200/80">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+                        <Sparkles className="w-4 h-4 text-emerald-600" />
+                        <span>Direct Transfer — 10% Extra Discount Applied!</span>
+                      </div>
+                      <span className="text-xs font-mono font-bold text-emerald-800 bg-white px-2.5 py-0.5 rounded-full border border-emerald-300">
+                        Payable: Rs. {total.toLocaleString()} (Saved Rs. {directTransferDiscount.toLocaleString()})
+                      </span>
+                    </div>
+
+                    {/* Sub-method Tabs: Easypaisa vs Faysal Bank */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setPaymentChannel('Easypaisa')}
+                        className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                          paymentChannel === 'Easypaisa'
+                            ? 'bg-[#00A859] text-white border-[#00A859] shadow-sm'
+                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#00A859]/50'
+                        }`}
+                      >
+                        <Smartphone className="w-4 h-4 shrink-0" />
+                        <span>Easypaisa</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setPaymentChannel('Faysal Bank')}
+                        className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                          paymentChannel === 'Faysal Bank'
+                            ? 'bg-[#00529B] text-white border-[#00529B] shadow-sm'
+                            : 'bg-white text-botanical-900 border-cream-300 hover:border-[#00529B]/50'
+                        }`}
+                      >
+                        <Landmark className="w-4 h-4 shrink-0" />
+                        <span>Faysal Bank</span>
+                      </button>
+                    </div>
+
+                    {/* Selected Account Details Card */}
+                    {paymentChannel === 'Easypaisa' ? (
+                      <div className="p-3 rounded-xl bg-white border border-emerald-200 flex items-center justify-between gap-3">
+                        <div className="space-y-0.5 text-xs">
+                          <div className="flex items-center gap-1.5 font-bold text-[#00A859]">
+                            <Smartphone className="w-3.5 h-3.5" />
+                            <span>Easypaisa Account</span>
+                          </div>
+                          <p className="text-botanical-700">
+                            Account Title: <strong className="text-botanical-950">Muhammad Jamalullah</strong>
+                          </p>
+                          <p className="text-botanical-700">
+                            Account Number: <strong className="font-mono text-sm text-botanical-950">03337221552</strong>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAccountNumber('03337221552')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          {copiedAccount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedAccount ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-3 rounded-xl bg-white border border-blue-200 flex items-center justify-between gap-3">
+                        <div className="space-y-0.5 text-xs">
+                          <div className="flex items-center gap-1.5 font-bold text-[#00529B]">
+                            <Landmark className="w-3.5 h-3.5" />
+                            <span>Faysal Bank Account</span>
+                          </div>
+                          <p className="text-botanical-700">
+                            Account Title: <strong className="text-botanical-950">Muhammad Jamalullah</strong>
+                          </p>
+                          <p className="text-botanical-700">
+                            Account Number: <strong className="font-mono text-sm text-botanical-950">3516390000005787</strong>
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleCopyAccountNumber('3516390000005787')}
+                          className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
+                        >
+                          {copiedAccount ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          <span>{copiedAccount ? 'Copied' : 'Copy'}</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Payment Screenshot Upload (Auto-Converted to WebP) */}
+                    <div className="space-y-2">
+                      <label className="block text-[11px] font-bold text-botanical-950">
+                        Upload Payment Screenshot <span className="text-red-500">*</span>
+                        <span className="text-[10px] font-normal text-botanical-600 ml-1">(PNG/JPG auto-converts to WebP)</span>
+                      </label>
+
+                      {!paymentScreenshot ? (
+                        <label className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-emerald-300 bg-white hover:bg-emerald-50/40 transition cursor-pointer text-center">
+                          <Upload className="w-5 h-5 text-emerald-600 mb-1" />
+                          <span className="text-xs font-bold text-botanical-900">
+                            {isConvertingWebp ? 'Converting screenshot to WebP...' : 'Tap to Upload Payment Screenshot'}
+                          </span>
+                          <span className="text-[10px] text-botanical-500 mt-0.5">
+                            Transfer Rs. {total.toLocaleString()} to {paymentChannel} and attach receipt
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleScreenshotUpload}
+                            className="sr-only"
+                          />
+                        </label>
+                      ) : (
+                        <div className="p-2.5 rounded-xl bg-white border border-emerald-300 flex items-center justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <img
+                              src={paymentScreenshot}
+                              alt="Uploaded payment receipt (WebP)"
+                              className="w-14 h-14 rounded-lg object-cover border border-cream-200 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1 text-xs font-bold text-emerald-800">
+                                <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span className="truncate">Receipt Attached (WebP)</span>
+                              </div>
+                              <p className="text-[10px] text-botanical-600">
+                                Converted to optimized WebP for Admin verification
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setPaymentScreenshot('')}
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition cursor-pointer shrink-0"
+                            title="Remove screenshot"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                      )}
+
+                      <input
+                        type="text"
+                        value={paymentReference}
+                        onChange={(e) => setPaymentReference(e.target.value)}
+                        placeholder="Optional: Transaction ID / TID (if not in screenshot)"
+                        className="w-full px-3 py-1.5 rounded-lg border border-cream-300 text-xs bg-white outline-none focus:border-[#748C48]"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Special Instructions */}
@@ -699,6 +938,12 @@ export const CheckoutPage: React.FC = () => {
                 <div className="flex justify-between text-[#748C48] font-bold text-[11px] bg-[#748C48]/10 px-2.5 py-1.5 rounded-lg border border-[#748C48]/30">
                   <span>Special Savings Applied</span>
                   <span className="font-mono">Save Rs. {cartDiscount.toLocaleString()}</span>
+                </div>
+              )}
+              {directTransferDiscount > 0 && (
+                <div className="flex justify-between text-emerald-800 font-bold text-[11px] bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-300">
+                  <span>Direct Transfer Bonus (10% OFF)</span>
+                  <span className="font-mono">- Rs. {directTransferDiscount.toLocaleString()}</span>
                 </div>
               )}
               <div className="pt-2 border-t border-cream-200 flex justify-between items-center text-xs sm:text-sm font-serif font-bold text-botanical-950">

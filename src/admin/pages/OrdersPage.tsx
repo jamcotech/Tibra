@@ -2322,7 +2322,10 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-900">
                     <CreditCard className="w-4 h-4 text-amber-700" />
-                    <span>Direct Bank Transfer Verification</span>
+                    <span>
+                      Direct Transfer Verification
+                      {detailOrder.paymentChannel ? ` (${detailOrder.paymentChannel})` : ''}
+                    </span>
                   </div>
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                     detailOrder.paymentStatus === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
@@ -2330,6 +2333,41 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                     {detailOrder.paymentStatus === 'paid' ? 'Verified & Paid' : 'Verification Required'}
                   </span>
                 </div>
+
+                {/* Uploaded WebP Payment Screenshot */}
+                {detailOrder.paymentScreenshot ? (
+                  <div className="p-3 rounded-xl bg-white border border-amber-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-zinc-800">
+                        Customer Payment Receipt (WebP)
+                      </span>
+                      <a
+                        href={detailOrder.paymentScreenshot}
+                        download={`${detailOrder.orderNumber}_receipt.webp`}
+                        className="text-[11px] font-bold text-[#748C48] hover:underline flex items-center gap-1"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Download WebP</span>
+                      </a>
+                    </div>
+                    <a
+                      href={detailOrder.paymentScreenshot}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block"
+                    >
+                      <img
+                        src={detailOrder.paymentScreenshot}
+                        alt={`Payment receipt for ${detailOrder.orderNumber}`}
+                        className="max-h-72 w-auto rounded-lg border border-zinc-200 shadow-xs object-contain"
+                      />
+                    </a>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-amber-800 italic">
+                    No screenshot image attached for this order.
+                  </p>
+                )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>

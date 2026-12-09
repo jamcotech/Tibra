@@ -36,6 +36,8 @@ export interface OrderRecord {
   paymentMethod: string;
   paymentStatus: string;
   paymentReference?: string;
+  paymentChannel?: string;
+  paymentScreenshot?: string;
   amountPaid?: number;
   items: OrderItem[];
   subtotal: number;
@@ -273,6 +275,8 @@ async function getPgClient() {
 
       // Safe additive column migration
       await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS whatsapp_retry_count INTEGER DEFAULT 0;`;
+      await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS payment_channel VARCHAR(64);`;
+      await sql`ALTER TABLE tibra_orders ADD COLUMN IF NOT EXISTS payment_screenshot TEXT;`;
 
       // Atomic yearly sequential order counter table
       await sql`
@@ -458,6 +462,8 @@ export function rowToOrder(row: any): OrderRecord {
     paymentMethod: row.payment_method,
     paymentStatus: row.payment_status,
     paymentReference: row.payment_reference || undefined,
+    paymentChannel: row.payment_channel || undefined,
+    paymentScreenshot: row.payment_screenshot || undefined,
     amountPaid: Number(row.amount_paid || 0),
     items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items || []),
     subtotal: Number(row.subtotal),
@@ -1060,10 +1066,12 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
           });
         }
 
+        const paymentMethod = body.paymentMethod === 'Direct Transfer' ? 'Direct Transfer' : 'COD';
         const serverShippingFee = serverSubtotal >= FREE_DELIVERY_THRESHOLD ? 0 : STANDARD_DELIVERY_FEE;
-        const serverDiscount = 0;
         const serverTax = 0;
-        const serverTotal = Math.max(0, serverSubtotal - serverDiscount + serverShippingFee + serverTax);
+        const preDiscountTotal = serverSubtotal + serverShippingFee + serverTax;
+        const serverDiscount = paymentMethod === 'Direct Transfer' ? Math.round(preDiscountTotal * 0.10) : 0;
+        const serverTotal = Math.max(0, preDiscountTotal - serverDiscount);
 
         // 3. Atomic stock check & reservation (strict rejection ONLY when inventory is reconciled)
         const reservedSkus: Array<{ sku: string; qty: number }> = [];
@@ -1106,9 +1114,15 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
           const orderNumber = `TN-${currentYear}-${String(seqNum).padStart(6, '0')}`;
           const id = `ord-${now.getTime()}-${crypto.randomBytes(3).toString('hex')}`;
 
-          const paymentMethod = body.paymentMethod === 'Direct Transfer' ? 'Direct Transfer' : 'COD';
           const paymentStatus = 'pending';
           const amountPaid = 0;
+          const paymentChannel = paymentMethod === 'Direct Transfer'
+            ? (sanitizeText(body.paymentChannel, 64) || 'Easypaisa')
+            : null;
+          const rawScreenshot = typeof body.paymentScreenshot === 'string' ? body.paymentScreenshot.trim() : '';
+          const paymentScreenshot = (paymentMethod === 'Direct Transfer' && rawScreenshot.startsWith('data:image/webp;base64,') && rawScreenshot.length <= 2_500_000)
+            ? rawScreenshot
+            : null;
           const consent = body.whatsappConsent !== false;
           const confirmationToken = `wac_${crypto.randomBytes(8).toString('hex')}`;
           const isTestData = Boolean(body.isTestData || customerName.startsWith('[TEST]'));
@@ -1128,7 +1142,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
             INSERT INTO tibra_orders (
               id, order_number, tracking_access_token, date,
               customer_name, customer_phone, alternate_phone, customer_email,
-              shipping_address, city, payment_method, payment_status, payment_reference, amount_paid,
+              shipping_address, city, payment_method, payment_status, payment_reference, payment_channel, payment_screenshot, amount_paid,
               items, subtotal, shipping_fee, discount, tax, total, status,
               delivery_courier, tracking_number, notes, admin_notes,
               marketing_attribution, self_reported_source, reorder_token_used,
@@ -1141,7 +1155,7 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
               ${id}, ${orderNumber}, ${body.trackingAccessToken || null}, ${dateFormatted},
               ${customerName}, ${customerPhone}, ${sanitizeText(body.alternatePhone, 32) || null}, ${sanitizeText(body.customerEmail, 255) || null},
               ${shippingAddress}, ${city}, ${paymentMethod},
-              ${paymentStatus}, ${sanitizeText(body.paymentReference, 100) || null}, ${amountPaid},
+              ${paymentStatus}, ${sanitizeText(body.paymentReference, 100) || null}, ${paymentChannel}, ${paymentScreenshot}, ${amountPaid},
               ${JSON.stringify(trustedItems)}::jsonb, ${serverSubtotal}, ${serverShippingFee}, ${serverDiscount},
               ${serverTax}, ${serverTotal}, 'pending', null,
               null, ${sanitizeText(body.notes, 500) || null}, null,
