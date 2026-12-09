@@ -1429,47 +1429,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-3 shadow-xs">
-        {/* Horizontal Status Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          <button
-            onClick={() => setActiveStatusTab('all')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium transition shrink-0 cursor-pointer flex items-center gap-1.5 ${
-              activeStatusTab === 'all'
-                ? 'bg-[#748C48] text-white font-semibold shadow-2xs'
-                : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
-            }`}
-          >
-            <span>All Orders</span>
-            <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${activeStatusTab === 'all' ? 'bg-white/20 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-              {statusCounts.all}
-            </span>
-          </button>
-
-          {ALL_STATUSES.map((statusKey) => {
-            const count = (statusCounts as any)[statusKey] || 0;
-            const isActive = activeStatusTab === statusKey;
-            return (
-              <button
-                key={statusKey}
-                onClick={() => setActiveStatusTab(statusKey)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-medium transition shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                  isActive
-                    ? 'bg-[#748C48] text-white font-semibold shadow-2xs'
-                    : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100'
-                }`}
-              >
-                <span>{STATUS_LABELS[statusKey]}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-zinc-200 text-zinc-700'}`}>
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
+      <div className="bg-white border border-zinc-200 rounded-2xl p-4 shadow-xs">
         {/* Search, Date, Payment and Sort Controls */}
-        <div className="flex flex-col md:flex-row items-center justify-between gap-3 pt-2 border-t border-zinc-100">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3">
           <div className="relative w-full md:w-80">
             <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
