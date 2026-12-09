@@ -197,7 +197,6 @@ export interface Order {
   postalCode?: string;
   paymentMethod: 'COD' | 'Direct Transfer' | 'Online';
   paymentStatus: 'pending' | 'paid';
-  paymentReference?: string;
   paymentChannel?: string;
   paymentScreenshot?: string;
   items: OrderItem[];
