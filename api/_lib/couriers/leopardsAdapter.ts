@@ -1,6 +1,6 @@
 import type { CourierAdapter, CourierBookingResult, CourierTrackingResult } from './types';
 import type { OrderRecord, TrackingStatus, TrackingEventRecord } from '../types';
-import { formatPKTDateTime } from '../security';
+import { formatPKTDateTime } from '../security.js';
 
 export class LeopardsAdapter implements CourierAdapter {
   providerId = 'leopards' as const;

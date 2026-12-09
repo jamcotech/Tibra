@@ -7,9 +7,9 @@ import type {
   AdminAuditLogRecord,
   TrackingStatus
 } from './types';
-import { TRACKING_STAGE_DEFINITIONS } from './types';
-import { generateTrackingToken, phonesMatch, formatPKTDateTime } from './security';
-import { getCourierAdapter } from './couriers/index';
+import { TRACKING_STAGE_DEFINITIONS } from './types.js';
+import { generateTrackingToken, phonesMatch, formatPKTDateTime } from './security.js';
+import { getCourierAdapter } from './couriers/index.js';
 
 interface DatabaseSchema {
   orders: OrderRecord[];

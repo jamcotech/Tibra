@@ -1,14 +1,14 @@
 import type { CourierAdapter } from './types';
-import { TcsAdapter } from './tcsAdapter';
-import { PostexAdapter } from './postexAdapter';
-import { LeopardsAdapter } from './leopardsAdapter';
-import { ManualAdapter } from './manualAdapter';
+import { TcsAdapter } from './tcsAdapter.js';
+import { PostexAdapter } from './postexAdapter.js';
+import { LeopardsAdapter } from './leopardsAdapter.js';
+import { ManualAdapter } from './manualAdapter.js';
 
-export * from './types';
-export { TcsAdapter } from './tcsAdapter';
-export { PostexAdapter } from './postexAdapter';
-export { LeopardsAdapter } from './leopardsAdapter';
-export { ManualAdapter } from './manualAdapter';
+export * from './types.js';
+export { TcsAdapter } from './tcsAdapter.js';
+export { PostexAdapter } from './postexAdapter.js';
+export { LeopardsAdapter } from './leopardsAdapter.js';
+export { ManualAdapter } from './manualAdapter.js';
 
 const adapters: Record<string, CourierAdapter> = {
   tcs: new TcsAdapter(),

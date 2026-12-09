@@ -1,8 +1,8 @@
 import { neon } from '@neondatabase/serverless';
 import type { ApiRequest, ApiResponse, OrderRecord } from './_lib/types';
-import { db } from './_lib/db';
-import { getCourierAdapter } from './_lib/couriers';
-import { formatPKTDateTime } from './_lib/security';
+import { db } from './_lib/db.js';
+import { getCourierAdapter } from './_lib/couriers/index.js';
+import { formatPKTDateTime } from './_lib/security.js';
 import type { ShipmentRecord, TrackingStatus } from './_lib/types';
 import { verifyAdminRequest } from './_lib/adminAuth.js';
 

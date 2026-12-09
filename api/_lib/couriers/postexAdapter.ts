@@ -1,6 +1,6 @@
 import type { CourierAdapter, CourierBookingResult, CourierTrackingResult } from './types';
 import type { OrderRecord, TrackingStatus, TrackingEventRecord } from '../types';
-import { formatPKTDateTime } from '../security';
+import { formatPKTDateTime } from '../security.js';
 
 export class PostexAdapter implements CourierAdapter {
   providerId = 'postex' as const;
@@ -32,12 +32,11 @@ export class PostexAdapter implements CourierAdapter {
 
   async createShipment(order: OrderRecord, _options?: Record<string, any>): Promise<CourierBookingResult> {
     if (!this.isConfigured()) {
-      const syntheticTracking = `PEX${Math.floor(100000000 + Math.random() * 900000000)}`;
       return {
-        success: true,
-        trackingNumber: syntheticTracking,
-        trackingUrl: this.getTrackingUrl(syntheticTracking),
-        rawResponse: { mode: 'manual_dispatch', message: 'PostEx shipment created in verified tracking mode' }
+        success: false,
+        trackingNumber: '',
+        trackingUrl: '',
+        error: 'POSTEX_API_TOKEN is missing on Vercel Production. Add POSTEX_API_TOKEN in Vercel → Settings → Environment Variables (select Production) and Redeploy.'
       };
     }
 

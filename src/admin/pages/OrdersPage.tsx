@@ -92,6 +92,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [isResendingWA, setIsResendingWA] = useState<boolean>(false);
   const [isSimulatingWA, setIsSimulatingWA] = useState<boolean>(false);
   const [isBookingCourier, setIsBookingCourier] = useState<boolean>(false);
+  const [bookingFeedback, setBookingFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -354,6 +355,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     }
 
     setIsBookingCourier(true);
+    setBookingFeedback(null);
     try {
       const result = await storeService.bookCourierShipment(
         detailOrder.id,
@@ -362,7 +364,9 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
         'Administrator'
       );
       if (!result.success) {
-        showFeedback(result.error || `Failed to book shipment with ${editingCourier}`, 'error');
+        const errMsg = result.error || `Failed to book shipment with ${editingCourier}`;
+        setBookingFeedback({ text: errMsg, type: 'error' });
+        showFeedback(errMsg, 'error');
         return;
       }
       if (result.trackingNumber) {
@@ -374,9 +378,13 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
       }
       setStatusNote('');
       onRefresh();
-      showFeedback(`Booked with ${editingCourier}! Tracking #: ${result.trackingNumber || 'Generated'}`);
+      const okMsg = `Booked with ${editingCourier}! Tracking #: ${result.trackingNumber || 'Generated'}`;
+      setBookingFeedback({ text: okMsg, type: 'success' });
+      showFeedback(okMsg);
     } catch (err: any) {
-      showFeedback(err?.message || 'Failed to book courier shipment', 'error');
+      const errMsg = err?.message || 'Failed to book courier shipment';
+      setBookingFeedback({ text: errMsg, type: 'error' });
+      showFeedback(errMsg, 'error');
     } finally {
       setIsBookingCourier(false);
     }
@@ -2556,6 +2564,23 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                   className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-2 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
                 />
               </div>
+
+              {bookingFeedback && (
+                <div
+                  className={`p-3 rounded-xl border text-xs font-medium flex items-start gap-2 ${
+                    bookingFeedback.type === 'error'
+                      ? 'bg-red-50 border-red-300 text-red-900'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  }`}
+                >
+                  {bookingFeedback.type === 'error' ? (
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  )}
+                  <span>{bookingFeedback.text}</span>
+                </div>
+              )}
 
               <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200">
                 <button
