@@ -18,8 +18,12 @@ function mapNeonRowToOrderRecord(row: any): OrderRecord {
   const codCollection =
     row.payment_method === 'COD'
       ? total
-      : row.payment_method === 'Direct Transfer' && paymentPlan === 'half'
-        ? Math.max(0, total - (amountPaid > 0 ? amountPaid : Math.round(total / 2)))
+      : row.payment_method === 'Direct Transfer'
+        ? (amountPaid > 0
+            ? Math.max(0, total - amountPaid)
+            : paymentPlan === 'half'
+              ? Math.max(0, total - Math.round(total / 2))
+              : 0)
         : 0;
 
   return {
@@ -145,8 +149,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const codAmount =
         order.paymentMethod === 'COD'
           ? order.total
-          : order.paymentMethod === 'Direct Transfer' && order.paymentPlan === 'half'
-            ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+          : order.paymentMethod === 'Direct Transfer'
+            ? (order.amountPaid && order.amountPaid > 0
+                ? Math.max(0, order.total - order.amountPaid)
+                : order.paymentPlan === 'half'
+                  ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+                  : 0)
             : 0;
 
       const nowPkt = formatPKTDateTime();

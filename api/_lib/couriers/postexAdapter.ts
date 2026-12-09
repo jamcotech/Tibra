@@ -44,8 +44,12 @@ export class PostexAdapter implements CourierAdapter {
       const codAmount =
         order.paymentMethod === 'COD'
           ? order.total
-          : order.paymentMethod === 'Direct Transfer' && order.paymentPlan === 'half'
-            ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+          : order.paymentMethod === 'Direct Transfer'
+            ? (order.amountPaid && order.amountPaid > 0
+                ? Math.max(0, order.total - order.amountPaid)
+                : order.paymentPlan === 'half'
+                  ? (order.codCollection ?? order.outstandingBalance ?? Math.max(0, order.total - Math.round(order.total / 2)))
+                  : 0)
             : 0;
 
       const response = await fetch('https://api.postex.pk/services/integration/api/order/v1/create-order', {

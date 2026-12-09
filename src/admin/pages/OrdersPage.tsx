@@ -93,6 +93,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
   const [isSimulatingWA, setIsSimulatingWA] = useState<boolean>(false);
   const [isBookingCourier, setIsBookingCourier] = useState<boolean>(false);
   const [bookingFeedback, setBookingFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [paymentFeedback, setPaymentFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -207,7 +208,13 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     setAdminNotes(order.adminNotes || '');
     setStatusNote('');
     setBankTxRef(order.paymentReference || '');
-    setBankAmountReceived(order.amountPaid || order.total);
+    setBankAmountReceived(
+      order.amountPaid && order.amountPaid > 0
+        ? order.amountPaid
+        : order.paymentPlan === 'half'
+          ? Math.round(order.total / 2)
+          : order.total
+    );
     setIsEditingCustomer(false);
     setEditCustomerName(order.customerName);
     setEditCustomerPhone(order.customerPhone);
@@ -216,31 +223,48 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
     setEditCity(order.city);
     setEditNotes(order.notes || '');
     setActionMessage(null);
+    setBookingFeedback(null);
+    setPaymentFeedback(null);
   };
 
   const handleVerifyBankPayment = async () => {
     if (!detailOrder) return;
-    if (!bankTxRef.trim()) {
-      showFeedback('Please enter a bank transaction reference or slip number.', 'error');
+    const effectiveRef = bankTxRef.trim() || 'Screenshot Verified';
+    const receivedAmt = Math.max(0, Math.min(detailOrder.total, Number(bankAmountReceived) || 0));
+    if (receivedAmt <= 0) {
+      const msg = 'Please enter the actual amount received (e.g. 600).';
+      setPaymentFeedback({ text: msg, type: 'error' });
+      showFeedback(msg, 'error');
       return;
     }
     setIsVerifyingPayment(true);
+    setPaymentFeedback(null);
     try {
       const res = await storeService.verifyBankTransferPayment(
         detailOrder.id,
-        bankTxRef.trim(),
-        bankAmountReceived || detailOrder.total,
+        effectiveRef,
+        receivedAmt,
         'Administrator'
       );
       if (res.success && res.order) {
         setDetailOrder(res.order);
         onRefresh();
-        showFeedback(`Payment verified & marked PAID! Ref: ${bankTxRef.trim()}`);
+        const remainingBalance = Math.max(0, res.order.total - receivedAmt);
+        const msg =
+          remainingBalance > 0
+            ? `Saved Rs. ${receivedAmt.toLocaleString()} received! Remaining Doorstep / PostEx COD Balance: Rs. ${remainingBalance.toLocaleString()}.`
+            : `Full payment Rs. ${receivedAmt.toLocaleString()} verified! Ref: ${effectiveRef}`;
+        setPaymentFeedback({ text: msg, type: 'success' });
+        showFeedback(msg);
       } else {
-        showFeedback(res.error || 'Failed to verify payment on server', 'error');
+        const errMsg = res.error || 'Failed to verify payment on server';
+        setPaymentFeedback({ text: errMsg, type: 'error' });
+        showFeedback(errMsg, 'error');
       }
     } catch (e: any) {
-      showFeedback(e.message || 'Error verifying payment', 'error');
+      const errMsg = e.message || 'Error verifying payment';
+      setPaymentFeedback({ text: errMsg, type: 'error' });
+      showFeedback(errMsg, 'error');
     } finally {
       setIsVerifyingPayment(false);
     }
@@ -2315,64 +2339,85 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
                         {detailOrder.paymentMethod === 'Direct Transfer' ? 'Direct Bank Transfer' : 'Cash on Delivery (COD)'}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center text-zinc-700">
-                      <span>Payment Status:</span>
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                        detailOrder.paymentStatus === 'paid'
-                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                          : 'bg-amber-100 text-amber-800 border border-amber-300'
-                      }`}>
-                        {detailOrder.paymentStatus === 'paid' ? 'Paid / Settled' : 'Payment Pending'}
-                      </span>
-                    </div>
-
-                    {detailOrder.paymentStatus === 'paid' ? (
-                      <>
-                        <div className="flex justify-between items-center text-emerald-700 font-medium">
-                          <span>Amount Received:</span>
-                          <span className="font-mono font-bold">Rs. {(detailOrder.amountPaid || detailOrder.total).toLocaleString()}</span>
-                        </div>
-                        {detailOrder.paymentReference && (
-                          <div className="flex justify-between items-center text-zinc-600 text-[11px]">
-                            <span>Bank Ref / TxID:</span>
-                            <span className="font-mono font-semibold text-zinc-900">{detailOrder.paymentReference}</span>
+                    {(() => {
+                      const receivedAmt = detailOrder.amountPaid !== undefined && detailOrder.amountPaid > 0 ? detailOrder.amountPaid : detailOrder.total;
+                      const remainingBalance = Math.max(0, detailOrder.total - receivedAmt);
+                      const isPartialPaid = detailOrder.paymentStatus === 'paid' && remainingBalance > 0;
+                      return (
+                        <>
+                          <div className="flex justify-between items-center text-zinc-700">
+                            <span>Payment Status:</span>
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                              detailOrder.paymentStatus === 'paid'
+                                ? isPartialPaid
+                                  ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                                  : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border border-amber-300'
+                            }`}>
+                              {detailOrder.paymentStatus === 'paid'
+                                ? isPartialPaid
+                                  ? 'Partial Paid (Balance COD)'
+                                  : 'Paid / Settled'
+                                : 'Payment Pending'}
+                            </span>
                           </div>
-                        )}
-                        <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
-                          <span className="text-emerald-700">Doorstep COD Collection</span>
-                          <span className="text-emerald-700 text-base font-mono">Rs. 0 (Fully Paid)</span>
-                        </div>
-                      </>
-                    ) : detailOrder.paymentMethod === 'Direct Transfer' ? (
-                      (() => {
-                        const isHalfPlan = detailOrder.paymentPlan === 'half';
-                        const expectedAdvance = isHalfPlan ? Math.round(detailOrder.total / 2) : detailOrder.total;
-                        const remainingCod = isHalfPlan ? Math.max(0, detailOrder.total - expectedAdvance) : 0;
-                        return (
-                          <>
-                            <div className="flex justify-between items-center text-amber-700 font-medium">
-                              <span>
-                                Awaiting {isHalfPlan ? 'Half Advance (5% OFF)' : 'Full Advance (10% OFF)'} Verification:
-                              </span>
-                              <span className="font-mono font-bold">Rs. {expectedAdvance.toLocaleString()}</span>
-                            </div>
+
+                          {detailOrder.paymentStatus === 'paid' ? (
+                            <>
+                              <div className="flex justify-between items-center text-emerald-700 font-medium">
+                                <span>Amount Received:</span>
+                                <span className="font-mono font-bold">Rs. {receivedAmt.toLocaleString()}</span>
+                              </div>
+                              {detailOrder.paymentReference && (
+                                <div className="flex justify-between items-center text-zinc-600 text-[11px]">
+                                  <span>Bank Ref / TxID:</span>
+                                  <span className="font-mono font-semibold text-zinc-900">{detailOrder.paymentReference}</span>
+                                </div>
+                              )}
+                              <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                                <span className={remainingBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}>
+                                  Doorstep / PostEx COD Balance
+                                </span>
+                                <span className={`text-base font-mono ${remainingBalance > 0 ? 'text-amber-800' : 'text-emerald-700'}`}>
+                                  {remainingBalance > 0
+                                    ? `Rs. ${remainingBalance.toLocaleString()} (Remaining COD)`
+                                    : 'Rs. 0 (Fully Paid)'}
+                                </span>
+                              </div>
+                            </>
+                          ) : detailOrder.paymentMethod === 'Direct Transfer' ? (
+                            (() => {
+                              const isHalfPlan = detailOrder.paymentPlan === 'half';
+                              const expectedAdvance = isHalfPlan ? Math.round(detailOrder.total / 2) : detailOrder.total;
+                              const remainingCod = isHalfPlan ? Math.max(0, detailOrder.total - expectedAdvance) : 0;
+                              return (
+                                <>
+                                  <div className="flex justify-between items-center text-amber-700 font-medium">
+                                    <span>
+                                      Awaiting {isHalfPlan ? 'Half Advance (5% OFF)' : 'Full Advance (10% OFF)'} Verification:
+                                    </span>
+                                    <span className="font-mono font-bold">Rs. {expectedAdvance.toLocaleString()}</span>
+                                  </div>
+                                  <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
+                                    <span>Doorstep COD Collection</span>
+                                    <span className="text-amber-800 text-base font-mono">
+                                      {isHalfPlan
+                                        ? `Rs. ${remainingCod.toLocaleString()} (Remaining 50% COD)`
+                                        : 'Rs. 0 (Prepaid Order Pending)'}
+                                    </span>
+                                  </div>
+                                </>
+                              );
+                            })()
+                          ) : (
                             <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
                               <span>Doorstep COD Collection</span>
-                              <span className="text-amber-800 text-base font-mono">
-                                {isHalfPlan
-                                  ? `Rs. ${remainingCod.toLocaleString()} (Remaining 50% COD)`
-                                  : 'Rs. 0 (Prepaid Order Pending)'}
-                              </span>
+                              <span className="text-[#252E15] text-base font-mono">Rs. {detailOrder.total.toLocaleString()}</span>
                             </div>
-                          </>
-                        );
-                      })()
-                    ) : (
-                      <div className="flex justify-between text-zinc-900 font-bold text-sm pt-1.5 border-t border-dashed border-zinc-300">
-                        <span>Doorstep COD Collection</span>
-                        <span className="text-[#252E15] text-base font-mono">Rs. {detailOrder.total.toLocaleString()}</span>
-                      </div>
-                    )}
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
@@ -2448,21 +2493,33 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({
 
                   <div>
                     <label className="block text-[11px] font-semibold text-zinc-700 mb-1">
-                      Amount Received (PKR)
+                      Amount Received (PKR) — <span className="text-amber-800 font-bold">Remaining COD: Rs. {Math.max(0, detailOrder.total - (Number(bankAmountReceived) || 0)).toLocaleString()}</span>
                     </label>
                     <input
                       type="number"
-                      value={
-                        bankAmountReceived ||
-                        (detailOrder.paymentPlan === 'half'
-                          ? Math.round(detailOrder.total / 2)
-                          : detailOrder.total)
-                      }
+                      value={bankAmountReceived}
                       onChange={(e) => setBankAmountReceived(Number(e.target.value))}
                       className="w-full bg-white border border-zinc-300 rounded-xl px-3 py-1.5 text-xs text-zinc-900 outline-none focus:border-[#748C48]"
                     />
                   </div>
                 </div>
+
+                {paymentFeedback && (
+                  <div
+                    className={`p-2.5 rounded-xl border text-xs font-medium flex items-start gap-2 ${
+                      paymentFeedback.type === 'error'
+                        ? 'bg-red-50 border-red-300 text-red-900'
+                        : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                    }`}
+                  >
+                    {paymentFeedback.type === 'error' ? (
+                      <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    )}
+                    <span>{paymentFeedback.text}</span>
+                  </div>
+                )}
 
                 <div className="flex justify-end pt-1">
                   <button
