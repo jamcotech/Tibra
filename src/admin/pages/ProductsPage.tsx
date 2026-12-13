@@ -247,7 +247,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               <div className="flex items-center justify-between gap-2 border-b border-zinc-200/80 pb-2.5 flex-wrap">
                 <span className="font-bold text-sm text-[#252E15] flex items-center gap-1.5 font-serif">
                   <Package className="w-4 h-4 text-[#748C48]" />
-                  <span>Package 1 — Buy 1 Get 1 Free</span>
+                  <span>Package 1 — Single Bottle</span>
                 </span>
                 <div className="flex items-center gap-1.5">
                   <button

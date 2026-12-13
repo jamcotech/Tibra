@@ -92,18 +92,18 @@ export const TRUSTED_PRODUCT_CATALOG: Record<string, CatalogEntry> = {
   'tibra-natural-joint-oil-30ml': {
     id: 'tibra-natural-joint-oil-30ml',
     sku: 'TN-PRO-030',
-    name: 'TIBRA NATURALS Pain Relief Oil (Buy 1 Get 1 Free)',
-    price: 2600,
-    originalPrice: 3980,
+    name: 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+    price: 1500,
+    originalPrice: 1990,
     bottles: 1,
     image: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp'
   },
   'tibra-joint-oil-30ml': {
     id: 'tibra-natural-joint-oil-30ml',
     sku: 'TN-PRO-030',
-    name: 'TIBRA NATURALS Pain Relief Oil (Buy 1 Get 1 Free)',
-    price: 2600,
-    originalPrice: 3980,
+    name: 'TIBRA NATURALS Pain Relief Oil (30 ML)',
+    price: 1500,
+    originalPrice: 1990,
     bottles: 1,
     image: '/assets/tibra-naturals-pain-relief-oil-bottle-30ml.webp'
   },
@@ -163,7 +163,7 @@ export const VALID_ORDER_STATUSES = new Set([
 ]);
 
 const STANDARD_DELIVERY_FEE = 200;
-const FREE_DELIVERY_THRESHOLD = 0;
+const FREE_DELIVERY_THRESHOLD = 2600;
 
 const ORDER_SELECT_COLUMNS = `
   id, order_number, tracking_access_token, date,

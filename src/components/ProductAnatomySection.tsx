@@ -150,6 +150,7 @@ export const ProductAnatomySection: React.FC = () => {
 
               {/* Action Buttons */}
               {isDuoEnabled ? (
+                <>
                 <div className="pt-1 flex flex-col sm:flex-row gap-2">
                   <button
                     type="button"
@@ -186,6 +187,16 @@ export const ProductAnatomySection: React.FC = () => {
                     <span>Add Duo</span>
                   </button>
                 </div>
+                <div className="pt-1 text-center">
+                  <button
+                    type="button"
+                    onClick={() => quickBuyNow(primaryProduct)}
+                    className="text-[11px] text-botanical-700 hover:text-botanical-950 font-medium underline cursor-pointer"
+                  >
+                    Or buy Single Bottle (30 ML) for Rs. {pricing.singleBottle.unitPrice.toLocaleString()} (was Rs. {pricing.singleBottle.originalPrice.toLocaleString()})
+                  </button>
+                </div>
+                </>
               ) : (
                 <div className="pt-1 flex flex-col sm:flex-row gap-2">
                   <button
