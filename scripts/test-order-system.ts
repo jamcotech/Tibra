@@ -113,66 +113,99 @@ class IsolatedTestSql {
 
     // 7. Insert order with ON CONFLICT (idempotency_key) DO NOTHING
     if (sqlText.startsWith('INSERT INTO tibra_orders')) {
-      const idempotencyKey = values[28];
-      if (idempotencyKey && this.orders.some(o => o.idempotency_key === idempotencyKey)) {
+      const [
+        id,
+        order_number,
+        tracking_access_token,
+        date,
+        customer_name,
+        customer_phone,
+        alternate_phone,
+        customer_email,
+        shipping_address,
+        city,
+        payment_method,
+        payment_status,
+        payment_reference,
+        payment_channel,
+        payment_plan,
+        payment_screenshot,
+        amount_paid,
+        itemsJson,
+        subtotal,
+        shipping_fee,
+        discount,
+        tax,
+        total,
+        notes,
+        marketing_attribution,
+        self_reported_source,
+        reorder_token_used,
+        whatsapp_confirmation_status,
+        whatsapp_delivery_status,
+        whatsapp_consent,
+        whatsapp_consent_timestamp,
+        whatsapp_confirmation_token,
+        idempotency_key,
+        status_history,
+        pricing_snapshot,
+        is_test_data,
+      ] = values;
+
+      if (idempotency_key && this.orders.some(o => o.idempotency_key === idempotency_key)) {
         return [];
       }
+
       const nowIso = new Date().toISOString();
       const row = {
-        id: values[0],
-        order_number: values[1],
-        tracking_access_token: values[2],
-        date: values[3],
-        customer_name: values[4],
-        customer_phone: values[5],
-        alternate_phone: values[6],
-        customer_email: values[7],
-        shipping_address: values[8],
-        city: values[9],
-        payment_method: values[10],
-        payment_status: values[11],
-        payment_reference: values[12],
-        amount_paid: values[13],
-        items: values[14],
-        subtotal: values[15],
-        shipping_fee: values[16],
-        discount: values[17],
-        tax: values[18],
-        total: values[19],
+        id,
+        order_number,
+        tracking_access_token,
+        date,
+        customer_name,
+        customer_phone,
+        alternate_phone,
+        customer_email,
+        shipping_address,
+        city,
+        payment_method,
+        payment_status,
+        payment_reference,
+        payment_channel,
+        payment_plan,
+        payment_screenshot,
+        amount_paid,
+        items: typeof itemsJson === 'string' ? JSON.parse(itemsJson) : itemsJson,
+        subtotal,
+        shipping_fee,
+        discount,
+        tax,
+        total,
         status: 'pending',
         delivery_courier: null,
         tracking_number: null,
-        notes: values[20],
+        notes,
         admin_notes: null,
-        marketing_attribution: values[21],
-        self_reported_source: values[22],
-        reorder_token_used: values[23],
-        whatsapp_confirmation_status: values[24],
-        whatsapp_delivery_status: values[25],
-        whatsapp_consent: values[26],
-        whatsapp_consent_timestamp: values[27],
-        whatsapp_consent_wording: 'v1.0',
-        whatsapp_confirmation_token: values[28], // shifted below if needed
+        marketing_attribution: typeof marketing_attribution === 'string' ? JSON.parse(marketing_attribution) : marketing_attribution,
+        self_reported_source,
+        reorder_token_used,
+        whatsapp_confirmation_status,
+        whatsapp_delivery_status,
+        whatsapp_consent,
+        whatsapp_consent_timestamp: whatsapp_consent_timestamp || null,
+        whatsapp_consent_wording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
+        whatsapp_confirmation_token,
         dispatch_blocked: false,
-        idempotency_key: null as any,
-        status_history: values[31],
-        pricing_snapshot: values[32],
+        idempotency_key,
+        status_history: typeof status_history === 'string' ? JSON.parse(status_history) : status_history,
+        pricing_snapshot: typeof pricing_snapshot === 'string' ? JSON.parse(pricing_snapshot) : pricing_snapshot,
         recovered_from_local_storage: false,
-        is_test_data: values[33],
+        is_test_data: Boolean(is_test_data),
         whatsapp_retry_count: 0,
         created_at: nowIso,
         updated_at: nowIso
       };
-      // Match exact parameter index for idempotencyKey (index 29 in api/orders.ts)
-      row.whatsapp_confirmation_token = values[28];
-      row.idempotency_key = values[29];
-      row.status_history = values[30];
-      row.pricing_snapshot = values[31];
-      row.is_test_data = values[32];
 
-      if (row.idempotency_key && this.orders.some(o => o.idempotency_key === row.idempotency_key)) {
-        return [];
-      }
       this.orders.unshift(row);
       return [row];
     }

@@ -184,22 +184,26 @@ export const CheckoutPage: React.FC = () => {
 
   useEffect(() => {
     if (cart.length > 0) {
+      const checkoutItems = cart.map(i => {
+        const calc = calculateItemPrice(i.product, i.quantity);
+        return {
+          id: i.product.id,
+          name: i.product.name,
+          price: calc.unitPrice,
+          quantity: i.quantity,
+        };
+      });
       analyticsService.trackBeginCheckout(
-        cart.map(i => ({
-          item_id: i.product.id,
-          item_name: i.product.name,
-          price: i.product.price,
+        checkoutItems.map(i => ({
+          item_id: i.id,
+          item_name: i.name,
+          price: i.price,
           quantity: i.quantity,
         })),
         cartSubtotal
       );
       metaPixelService.trackInitiateCheckout(
-        cart.map(i => ({
-          id: i.product.id,
-          name: i.product.name,
-          price: i.product.price,
-          quantity: i.quantity,
-        })),
+        checkoutItems,
         cartSubtotal
       );
     }
@@ -257,7 +261,9 @@ export const CheckoutPage: React.FC = () => {
         whatsappConsent,
         whatsappConsentTimestamp: new Date().toISOString(),
         whatsappConsentWording: 'v1.0 - Order confirmation and dispatch tracking via WhatsApp',
-        whatsappConfirmationStatus: whatsappConsent ? 'pending_confirmation' : 'not_sent'
+        whatsappConfirmationStatus: whatsappConsent ? 'pending_confirmation' : 'not_sent',
+        marketingConsent: metaPixelService.getMarketingConsentState(),
+        eventSourceUrl: typeof window !== 'undefined' ? window.location.href : undefined
       });
 
       if (!res.success || !res.order) {
@@ -269,6 +275,8 @@ export const CheckoutPage: React.FC = () => {
       const order = res.order;
       setLastCreatedOrder(order);
       clearCart();
+
+      const purchaseEventId = `purchase_${order.orderNumber}`;
 
       analyticsService.trackPurchase(
         order.orderNumber,
@@ -290,7 +298,8 @@ export const CheckoutPage: React.FC = () => {
           price: i.price,
           quantity: i.quantity,
         })),
-        order.subtotal
+        order.total,
+        purchaseEventId
       );
 
       // Dynamic import canvas-confetti on successful checkout to keep initial bundle ultra-light

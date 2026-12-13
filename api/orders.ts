@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { neon } from '@neondatabase/serverless';
 import { verifyAdminRequest } from './_lib/adminAuth.js';
+import { sendMetaCapiPurchase as defaultSendMetaCapiPurchase } from './_lib/metaCapi.js';
 
 export interface OrderItem {
   productId: string;
@@ -680,11 +681,13 @@ export interface OrdersHandlerDeps {
   }>;
   disableRateLimit?: boolean;
   adminSessionSecret?: string | null;
+  sendMetaCapiPurchase?: typeof defaultSendMetaCapiPurchase;
 }
 
 export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
   const resolveSql = deps.getSql || getPgClient;
   const sendWhatsApp = deps.sendWhatsApp || defaultAttemptWhatsAppNotification;
+  const sendMetaCapi = deps.sendMetaCapiPurchase || defaultSendMetaCapiPurchase;
 
   return async function handler(req: any, res: any) {
     res.setHeader('Access-Control-Allow-Origin', req.headers?.origin || '*');
@@ -1204,7 +1207,30 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
 
           const committedOrder = rowToOrder(insertResult[0]);
 
-          // 6. Decoupled post-commit WhatsApp notification (never blocks response)
+          // 6. Decoupled post-commit notifications (WhatsApp + Meta CAPI) — never block or fail order creation
+          const marketingConsent = body.marketingConsent === true;
+          const capiPromise = (!isTestData
+            ? sendMetaCapi(committedOrder as any, req, {
+                marketingConsent,
+                eventSourceUrl: typeof body.eventSourceUrl === 'string' ? body.eventSourceUrl : undefined
+              }).then((capiRes) => {
+                if (!capiRes.skipped) {
+                  logStructured(capiRes.sent ? 'info' : 'warn', 'meta_capi_purchase', {
+                    orderNumber: committedOrder.orderNumber,
+                    eventId: capiRes.eventId,
+                    sent: capiRes.sent,
+                    statusCode: capiRes.statusCode,
+                    error: capiRes.error
+                  });
+                }
+              }).catch((err: any) => {
+                logStructured('warn', 'meta_capi_dispatch_warning', {
+                  orderNumber: committedOrder.orderNumber,
+                  message: err?.message
+                });
+              })
+            : Promise.resolve());
+
           if (consent && !isTestData) {
             sendWhatsApp(committedOrder).then(async (notif) => {
               try {
@@ -1225,6 +1251,9 @@ export function createOrdersHandler(deps: OrdersHandlerDeps = {}) {
               logStructured('warn', 'whatsapp_dispatch_warning', { orderId: committedOrder.id, message: err?.message });
             });
           }
+
+          // Timeout-bounded await (<= 2.5s internal AbortController) so Vercel doesn't kill CAPI request early
+          await Promise.allSettled([capiPromise]);
 
           return res.status(201).json({
             success: true,

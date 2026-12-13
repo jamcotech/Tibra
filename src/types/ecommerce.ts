@@ -200,6 +200,8 @@ export interface Order {
   paymentChannel?: string;
   paymentPlan?: 'full' | 'half';
   paymentScreenshot?: string;
+  marketingConsent?: boolean;
+  eventSourceUrl?: string;
   items: OrderItem[];
   subtotal: number;
   shippingFee: number;

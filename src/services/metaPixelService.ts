@@ -30,6 +30,7 @@ export interface MetaItem {
   name: string;
   price: number;
   quantity?: number;
+  totalOverride?: number;
 }
 
 const STORAGE_KEY = 'tibra_consent_state';
@@ -61,6 +62,14 @@ class MetaPixelService {
     }
     // Meta Pixel IDs are typically 14 to 17 numeric digits
     return /^\d{10,20}$/.test(cleanId);
+  }
+
+  /**
+   * Public helper returning whether the visitor currently has marketing consent granted.
+   */
+  getMarketingConsentState(): boolean {
+    if (this.hasMarketingConsent) return true;
+    return this.checkStoredMarketingConsent();
   }
 
   /**
@@ -232,7 +241,9 @@ class MetaPixelService {
     if (typeof window === 'undefined') return;
     if (!this.hasMarketingConsent || !this.isInitialized) return;
 
-    const qty = item.quantity || 1;
+    const qty = Math.max(1, item.quantity || 1);
+    const totalValue = item.totalOverride !== undefined ? item.totalOverride : item.price * qty;
+    const effectiveUnitPrice = Math.round(totalValue / qty);
 
     this.callFbq('track', 'AddToCart', {
       content_ids: [item.id],
@@ -240,12 +251,12 @@ class MetaPixelService {
         {
           id: item.id,
           quantity: qty,
-          item_price: item.price,
+          item_price: effectiveUnitPrice,
         },
       ],
       content_name: item.name,
       content_type: 'product',
-      value: item.price * qty,
+      value: totalValue,
       currency: 'PKR',
     });
   }
@@ -280,10 +291,10 @@ class MetaPixelService {
    * Safeguards:
    * - Fires strictly on genuine order completion.
    * - Deduplicated by orderNumber in memory and sessionStorage.
-   * - Value strictly represents merchandise subtotal (excluding shipping).
-   * - Zero customer PII transmitted.
+   * - Shares deterministic `eventID` (`purchase_${orderNumber}`) with server CAPI for deduplication.
+   * - Zero customer PII transmitted from browser Pixel.
    */
-  trackPurchase(orderNumber: string, items: MetaItem[], subtotal: number): void {
+  trackPurchase(orderNumber: string, items: MetaItem[], orderTotal: number, eventId?: string): void {
     if (typeof window === 'undefined' || !orderNumber) return;
     if (!this.hasMarketingConsent || !this.isInitialized) return;
 
@@ -306,19 +317,25 @@ class MetaPixelService {
     this.trackedOrders.add(orderNumber);
 
     const totalQty = items.reduce((sum, i) => sum + (i.quantity || 1), 0);
+    const resolvedEventId = eventId || `purchase_${orderNumber}`;
 
-    this.callFbq('track', 'Purchase', {
-      content_ids: items.map((i) => i.id),
-      contents: items.map((i) => ({
-        id: i.id,
-        quantity: i.quantity || 1,
-        item_price: i.price,
-      })),
-      content_type: 'product',
-      value: subtotal,
-      currency: 'PKR',
-      num_items: totalQty,
-    });
+    this.callFbq(
+      'track',
+      'Purchase',
+      {
+        content_ids: items.map((i) => i.id),
+        contents: items.map((i) => ({
+          id: i.id,
+          quantity: i.quantity || 1,
+          item_price: i.price,
+        })),
+        content_type: 'product',
+        value: Math.max(0, Number(orderTotal) || 0),
+        currency: 'PKR',
+        num_items: totalQty,
+      },
+      { eventID: resolvedEventId }
+    );
   }
 
   /**

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import type { CartItem, Product, Order, StoreInventory } from '../types/ecommerce';
-import { storeService, calculateCartTotal } from '../services/storeService';
+import { storeService, calculateCartTotal, calculateItemPrice } from '../services/storeService';
 import analyticsService from '../services/analyticsService';
 import metaPixelService from '../services/metaPixelService';
 
@@ -239,17 +239,19 @@ export const ShopProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addToCart = (product: Product, quantity = 1, selectedBundle?: string) => {
     storeService.addToCart(product, quantity, selectedBundle);
     setIsCartDrawerOpen(true);
+    const calc = calculateItemPrice(product, quantity);
     analyticsService.trackAddToCart({
       item_id: product.id,
       item_name: product.name,
-      price: product.price,
+      price: calc.unitPrice,
       quantity,
     });
     metaPixelService.trackAddToCart({
       id: product.id,
       name: product.name,
-      price: product.price,
+      price: calc.unitPrice,
       quantity,
+      totalOverride: calc.total,
     });
   };
 
@@ -257,17 +259,19 @@ export const ShopProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     storeService.addToCart(product, quantity);
     navigate('checkout');
     setIsCartDrawerOpen(false);
+    const calc = calculateItemPrice(product, quantity);
     analyticsService.trackAddToCart({
       item_id: product.id,
       item_name: product.name,
-      price: product.price,
+      price: calc.unitPrice,
       quantity,
     });
     metaPixelService.trackAddToCart({
       id: product.id,
       name: product.name,
-      price: product.price,
+      price: calc.unitPrice,
       quantity,
+      totalOverride: calc.total,
     });
   };
 
