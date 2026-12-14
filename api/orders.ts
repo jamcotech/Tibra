@@ -328,12 +328,6 @@ async function getPgClient() {
         `;
       }
 
-      // Check if table is empty and seed historical genuine orders
-      const countRes = await sql`SELECT COUNT(*)::int as count FROM tibra_orders WHERE is_test_data = false;`;
-      if (Number(countRes[0]?.count || 0) === 0) {
-        await seedBaselineOrders(sql);
-      }
-
       isSchemaEnsured = true;
     } catch (schemaErr: any) {
       logStructured('error', 'pg_schema_init_warning', { message: schemaErr?.message });

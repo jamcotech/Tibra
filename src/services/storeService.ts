@@ -1575,11 +1575,6 @@ export const storeService = {
   },
 
   async deleteOrder(orderId: string): Promise<{ success: boolean; error?: string }> {
-    const orders = this.getOrders().filter(o => o.id !== orderId);
-    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
-    window.dispatchEvent(new Event('tibra_orders_updated'));
-    window.dispatchEvent(new Event('purefix_orders_updated'));
-
     if (typeof fetch === 'function') {
       try {
         const res = await fetch(`/api/orders?id=${encodeURIComponent(orderId)}`, {
@@ -1595,6 +1590,11 @@ export const storeService = {
         return { success: false, error: err?.message || 'Network error deleting order' };
       }
     }
+
+    const orders = this.getOrders().filter(o => o.id !== orderId);
+    localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(orders));
+    window.dispatchEvent(new Event('tibra_orders_updated'));
+    window.dispatchEvent(new Event('purefix_orders_updated'));
     return { success: true };
   },
 
