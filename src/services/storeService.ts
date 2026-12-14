@@ -13,7 +13,7 @@ import type {
   OrderStatusHistoryEntry,
   OrderPricingSnapshot
 } from '../types/ecommerce';
-import { TIBRA_PRODUCTS, INITIAL_ORDERS, INITIAL_INVENTORY } from './mockData';
+import { TIBRA_PRODUCTS, INITIAL_INVENTORY } from './mockData';
 import { attributionService } from './attributionService';
 import { crmService } from './crmService';
 
@@ -606,8 +606,7 @@ export const storeService = {
   getOrders(): Order[] {
     const data = localStorage.getItem(STORAGE_KEYS.ORDERS);
     if (!data) {
-      localStorage.setItem(STORAGE_KEYS.ORDERS, JSON.stringify(INITIAL_ORDERS));
-      return INITIAL_ORDERS;
+      return [];
     }
     try {
       const parsed: Order[] = JSON.parse(data);
@@ -637,7 +636,7 @@ export const storeService = {
       }
       return cleaned;
     } catch {
-      return INITIAL_ORDERS;
+      return [];
     }
   },
 
